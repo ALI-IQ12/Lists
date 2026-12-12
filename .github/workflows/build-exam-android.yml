@@ -1,10 +1,18 @@
-name: Build Qawaemi Android APK
+name: Build Qawaemi for Android and Windows
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish both installers to GitHub Releases for a new app version
+        type: boolean
+        default: true
 permissions:
   contents: read
+env:
+  FLUTTER_VERSION: '3.50.1'
 jobs:
   build:
+    name: Android APK and Flutter tests
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -93,7 +101,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.1'
+          flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - name: Prepare native Android project
         working-directory: ${{ steps.source.outputs.root }}
@@ -150,7 +158,87 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: qawaemi-v17.0.2-android-apk
+          name: qawaemi-android-apk
           path: ${{ steps.source.outputs.root }}/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 14
+
+  windows:
+    name: Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version from Flutter project
+        id: version
+        shell: pwsh
+        run: |
+          $spec = Get-Content pubspec.yaml -Raw
+          if ($spec -notmatch '(?m)^version:\s+([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+\s*$') {
+            throw 'Expected a numeric version and build number in pubspec.yaml'
+          }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Build Windows application
+        run: flutter build windows --release
+      - name: Package standalone installer
+        run: ./tool/package_windows.ps1 -Version '${{ steps.version.outputs.version }}'
+      - name: Install and launch the packaged app
+        run: ./tool/test_windows_installer.ps1 -Version '${{ steps.version.outputs.version }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qawaemi-windows-setup
+          path: build/installer/Qawaemi-v${{ steps.version.outputs.version }}-Windows-x64-Setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish APK and EXE together
+    needs: [build, windows]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-android-apk
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-windows-setup
+      - name: Create a versioned GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.windows.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          apk="Qawaemi-$tag.apk"
+          exe="Qawaemi-$tag-Windows-x64-Setup.exe"
+          mv app-release.apk "$apk"
+          test -s "$apk"
+          test -s "$exe"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists. Increase the app version to publish new files."
+            exit 1
+          fi
+          cat > release.md <<NOTES
+          **لتثبيت قوائمي، اختر الملف المناسب لجهازك من Assets.**
+
+          - **ويندوز 10 و11 بمعمارية x64** — شغّل \`$exe\` واتبع خطوات التثبيت.
+          - **أندرويد** — افتح \`$apk\` على الهاتف.
+
+          لنقل قوائمك بين الجهازين، احفظ نسخة احتياطية من «ملف الامتحان» واستعدها على الجهاز الآخر.
+          يستخدم ملف APK توقيع Android Debug الخاص بهذا البناء. احفظ نسخة احتياطية قبل إزالة أي نسخة سابقة إذا طلب الهاتف ذلك.
+
+          [تفاصيل البناء](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          NOTES
+          gh release create "$tag" "$apk" "$exe" --target "$GITHUB_SHA" \
+            --title "قوائمي $VERSION" --notes-file release.md

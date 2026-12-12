@@ -1,11 +1,15 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:sqflite/sqflite.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart'
+    show databaseFactoryFfi, sqfliteFfiInit;
 
 import 'app_files.dart';
 import 'approved_studio.dart';
@@ -17,6 +21,10 @@ part 'choice_sheet.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isWindows) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
   runApp(const ExamApp());
 }
 
@@ -38,7 +46,10 @@ class _Store {
   late final Database _db;
 
   Future<void> open() async {
-    _db = await openDatabase('${await getDatabasesPath()}/exam_lists.db',
+    final directory = Platform.isWindows
+        ? (await getApplicationSupportDirectory()).path
+        : await getDatabasesPath();
+    _db = await openDatabase('$directory/exam_lists.db',
         version: 1,
         onCreate: (db, _) => db.execute(
             'CREATE TABLE data (k TEXT PRIMARY KEY, v TEXT NOT NULL)'));

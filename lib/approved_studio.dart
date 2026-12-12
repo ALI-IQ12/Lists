@@ -540,8 +540,9 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         final painter =
             PaperPreviewPainter(page, widget.logo, stamp: widget.stamp);
         final ratio = painter.size.aspectRatio;
-        final width =
-            math.min(constraints.maxWidth * .75, ratio > 1 ? 302.0 : 246.0);
+        final width = MediaQuery.sizeOf(context).width >= 960
+            ? math.min(constraints.maxWidth - 32, ratio > 1 ? 740.0 : 470.0)
+            : math.min(constraints.maxWidth * .75, ratio > 1 ? 302.0 : 246.0);
         final dimensions = Size(width, width / ratio);
         return ColoredBox(
           color: _canvas,
@@ -667,10 +668,42 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         ],
       ));
 
+  Widget workspace(StudioList? list, List<PaperPage>? pages, bool wide) {
+    final editor = KeyedSubtree(
+      key: editorAnchor,
+      child: list == null
+          ? panel(Text(generalOnly
+              ? 'لا توجد قوائم عامة لهذا الصف.'
+              : 'لا توجد قوائم مواد لهذا الصف.'))
+          : workbench(list, pages!, pageIndex.clamp(0, pages.length - 1)),
+    );
+    final controls = [
+      if (list != null) ...[heading(list, pages!), const SizedBox(height: 8)],
+      selectors(list),
+      const SizedBox(height: 8),
+      if (!wide) editor,
+      if (list != null) ...[
+        if (!wide) const SizedBox(height: 8),
+        printSettings(list),
+      ],
+    ];
+    final settings = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: controls,
+    );
+    if (!wide) return settings;
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SizedBox(width: 374, child: settings),
+      const SizedBox(width: 16),
+      Expanded(child: editor),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = current;
     final pages = list == null ? null : pagesFor(list);
+    final wide = MediaQuery.sizeOf(context).width >= 960;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
           statusBarColor: _dark,
@@ -687,36 +720,13 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                       top: false,
                       child: Center(
                           child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 620),
+                        constraints:
+                            BoxConstraints(maxWidth: wide ? 1280 : 620),
                         child: SingleChildScrollView(
                           key: const ValueKey('approved-scroll'),
                           controller: scroll,
-                          padding: const EdgeInsets.all(8),
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                if (list != null) ...[
-                                  heading(list, pages!),
-                                  const SizedBox(height: 8)
-                                ],
-                                selectors(list),
-                                const SizedBox(height: 8),
-                                KeyedSubtree(
-                                    key: editorAnchor,
-                                    child: list != null
-                                        ? workbench(
-                                            list,
-                                            pages!,
-                                            pageIndex.clamp(
-                                                0, pages.length - 1))
-                                        : panel(Text(generalOnly
-                                            ? 'لا توجد قوائم عامة لهذا الصف.'
-                                            : 'لا توجد قوائم مواد لهذا الصف.'))),
-                                if (list != null) ...[
-                                  const SizedBox(height: 8),
-                                  printSettings(list)
-                                ],
-                              ]),
+                          padding: EdgeInsets.all(wide ? 16 : 8),
+                          child: workspace(list, pages, wide),
                         ),
                       )))),
             ]),

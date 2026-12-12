@@ -81,6 +81,16 @@ void main() {
     expect(preview.painter, isA<PaperPreviewPainter>());
     expect(tester.getSize(paper).width, lessThanOrEqualTo(246));
 
+    tester.view.physicalSize = const Size(1180, 700);
+    await tester.pumpAndSettle();
+    expect(tester.getSize(paper).width, greaterThan(400));
+    expect(
+        tester.getRect(paper).right,
+        lessThan(
+            tester.getRect(find.byKey(const ValueKey('approved-grade'))).left));
+    tester.view.physicalSize = const Size(390, 900);
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('إضافة صف'));
     await tester.pumpAndSettle();
     await tester.enterText(
