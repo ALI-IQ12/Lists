@@ -180,11 +180,24 @@ jobs:
             throw 'Expected a numeric version and build number in pubspec.yaml'
           }
           "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
+      - name: Install verified Flutter SDK for Windows
+        shell: pwsh
+        run: |
+          $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+          $manifest = Invoke-RestMethod "$base/releases_windows.json"
+          $sdk = $manifest.releases | Where-Object {
+            $_.channel -eq 'stable' -and $_.version -eq $env:FLUTTER_VERSION -and
+            $_.archive -eq "stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip"
+          } | Select-Object -First 1
+          if (!$sdk) { throw "Flutter $env:FLUTTER_VERSION for Windows x64 not found" }
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter.zip'
+          curl.exe --fail --location --retry 3 --output $zip "$base/$($sdk.archive)"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne $sdk.sha256) {
+            throw 'Flutter SDK download or SHA-256 verification failed.'
+          }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK extraction failed.' }
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
       - name: Build Windows application
         run: flutter build windows --release
       - name: Package standalone installer
