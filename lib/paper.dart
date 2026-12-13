@@ -214,13 +214,37 @@ class PaperLayout {
   }
 }
 
+PaperColumn paperColumnRole(Template template, int index) {
+  if (index == 0) return PaperColumn.number;
+  if (index == template.nameCol) return PaperColumn.name;
+  if (template.nameCol == 2 && index == 1) return PaperColumn.registration;
+  final label = template.cells
+          .where((cell) =>
+              index >= cell.x &&
+              index < cell.x + cell.span &&
+              cell.label.isNotEmpty)
+          .lastOrNull
+          ?.label
+          .replaceAll('ـ', '')
+          .trim() ??
+      '';
+  if (label.contains('ملاحظ')) return PaperColumn.notes;
+  if (RegExp(r'^رقم[اً]*$').hasMatch(label)) return PaperColumn.numericGrade;
+  if (RegExp(r'^كتاب[ةتاً]*$').hasMatch(label)) return PaperColumn.writtenGrade;
+  return PaperColumn.registration;
+}
+
+typedef PaperRule = ({Rect rect, Color color, double width});
+
 class PaperPainter extends CustomPainter {
+  final List<PaperRule>? pdfRules;
   final PaperPage page;
   final ui.Image logo;
   final ui.Image? stamp;
   final String? selectedElement;
   final PaperLayout layout;
-  PaperPainter(this.page, this.logo, {this.stamp, this.selectedElement})
+  PaperPainter(this.page, this.logo,
+      {this.stamp, this.selectedElement, this.pdfRules})
       : layout = PaperLayout(page);
   Color get base => Color(page.v['paperTheme'] == 'custom'
       ? (int.tryParse(
@@ -239,6 +263,7 @@ class PaperPainter extends CustomPainter {
       TextAlign align = TextAlign.center,
       bool vertical = false,
       bool reverse = false,
+      bool english = false,
       Color color = const Color(0xff111111)}) {
     if (s.isEmpty || box.width < 2 || box.height < 2) return;
     final width = vertical ? box.height : box.width,
@@ -247,7 +272,7 @@ class PaperPainter extends CustomPainter {
     final available = math.max(1.0, width - 3);
     TextPainter make() => TextPainter(
         text: TextSpan(
-            text: ar(s),
+            text: english ? s : ar(s),
             style: TextStyle(
                 fontFamily: _pageFont(page.v),
                 fontFamilyFallback: const ['Roboto'],
@@ -255,7 +280,7 @@ class PaperPainter extends CustomPainter {
                 fontSize: f,
                 fontWeight: bold ? FontWeight.bold : FontWeight.normal,
                 height: 1.10)),
-        textDirection: TextDirection.rtl,
+        textDirection: english ? TextDirection.ltr : TextDirection.rtl,
         textAlign: align)
       ..layout(minWidth: available, maxWidth: available);
     var p = make();
@@ -276,27 +301,6 @@ class PaperPainter extends CustomPainter {
     p.paint(canvas, Offset(1.5, (height - p.height) / 2));
     canvas.restore();
     p.dispose();
-  }
-
-  PaperColumn columnRole(int index) {
-    if (index == 0) return PaperColumn.number;
-    if (index == page.t.nameCol) return PaperColumn.name;
-    if (page.t.nameCol == 2 && index == 1) return PaperColumn.registration;
-    final label = page.t.cells
-            .where((cell) =>
-                index >= cell.x &&
-                index < cell.x + cell.span &&
-                cell.label.isNotEmpty)
-            .lastOrNull
-            ?.label
-            .replaceAll('ـ', '')
-            .trim() ??
-        '';
-    if (label.contains('ملاحظ')) return PaperColumn.notes;
-    if (RegExp(r'^رقم[اً]*$').hasMatch(label)) return PaperColumn.numericGrade;
-    if (RegExp(r'^كتاب[ةتاً]*$').hasMatch(label))
-      return PaperColumn.writtenGrade;
-    return PaperColumn.registration;
   }
 
   void fill(Canvas canvas, Rect rect, Color color) {
@@ -443,7 +447,28 @@ class PaperPainter extends CustomPainter {
         metadata('section', 'الشعبة', page.field('section').trim());
     }
 
-    final roles = List.generate(page.t.cols, columnRole);
+    void ruleRect(Rect rect, Paint pen) {
+      if (pdfRules == null) {
+        canvas.drawRect(rect, pen);
+      } else if (pen.color.a > 0) {
+        pdfRules!.add((rect: rect, color: pen.color, width: pen.strokeWidth));
+      }
+    }
+
+    void ruleLine(Offset a, Offset b, Paint pen) {
+      if (pdfRules == null) {
+        canvas.drawLine(a, b, pen);
+      } else if (pen.color.a > 0) {
+        pdfRules!.add((
+          rect: Rect.fromPoints(a, b),
+          color: pen.color,
+          width: pen.strokeWidth
+        ));
+      }
+    }
+
+    final roles =
+        List.generate(page.t.cols, (index) => paperColumnRole(page.t, index));
     for (final cell in page.t.cells) {
       final rect = layout.headerRect(cell);
       final gradeGroup = cell.span > 1 &&
@@ -456,8 +481,9 @@ class PaperPainter extends CustomPainter {
           _paperColor(v, 'headingColor') ??
               tone?.fill ??
               (active('colorHead') ? shade(strength) : Colors.white));
-      canvas.drawRect(rect, border);
-      text(canvas, cell.label, rect.deflate(1),
+      ruleRect(rect, border);
+      text(canvas, cell.heading, rect.deflate(1),
+          english: cell.translated,
           font: tf,
           bold: true,
           vertical: cell.dir.isNotEmpty,
@@ -480,16 +506,15 @@ class PaperPainter extends CustomPainter {
             ..strokeWidth = border.strokeWidth;
           if (design!.dotted) {
             for (double x = rect.left; x < rect.right; x += 4) {
-              canvas.drawLine(Offset(x, rect.bottom),
+              ruleLine(Offset(x, rect.bottom),
                   Offset(math.min(x + 1.1, rect.right), rect.bottom), rule);
             }
           } else {
-            canvas.drawLine(rect.bottomLeft, rect.bottomRight, rule);
+            ruleLine(rect.bottomLeft, rect.bottomRight, rule);
           }
           if (design.verticalRules || j == 0 || j == page.t.cols - 1) {
-            canvas.drawLine(rect.topLeft, rect.bottomLeft, border);
-            if (j == 0)
-              canvas.drawLine(rect.topRight, rect.bottomRight, border);
+            ruleLine(rect.topLeft, rect.bottomLeft, border);
+            if (j == 0) ruleLine(rect.topRight, rect.bottomRight, border);
           }
           if (j == 0 && design.indexFill.a > 0) {
             final side =
@@ -507,7 +532,7 @@ class PaperPainter extends CustomPainter {
             fill(canvas, rect, customRow);
           } else if (active('colorRows') && rowOnSheet.isOdd)
             fill(canvas, rect, shade(strength * .48));
-          canvas.drawRect(rect, border);
+          ruleRect(rect, border);
         }
         final valueInk = customInk ??
             (j == 0 && design != null

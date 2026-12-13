@@ -118,7 +118,11 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int pageIndex = 0;
   bool table = false;
   late bool generalOnly;
+  // Batch output is a temporary view, never a list id in the saved draft.
+  bool allGrade = false;
+  static const _allChoice = 'scope:all-grade';
   String? progress;
+  final progressText = ValueNotifier<String>('');
   final scroll = ScrollController();
   final editorAnchor = GlobalKey();
 
@@ -168,6 +172,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void dispose() {
     scroll.dispose();
+    progressText.dispose();
     super.dispose();
   }
 
@@ -196,6 +201,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   void switchScope({String? newGrade, bool? general}) => change(() {
         if (current case final list?) rememberedLists[scope] = list.id;
+        allGrade = false;
         grade = newGrade ?? grade;
         generalOnly = general ?? generalOnly;
         selected = rememberedLists[scope];
@@ -203,6 +209,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
       });
 
   void select(StudioList list) => change(() {
+        allGrade = false;
         grade = list.grade;
         generalOnly = list.isPrimary;
         selected = list.id;
@@ -238,6 +245,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   Future<void> runDocumentJob(
       String start, String failure, Future<void> Function() job) async {
     if (progress != null) return;
+    progressText.value = start;
     setState(() => progress = start);
     try {
       await job();
@@ -250,7 +258,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   void updateDocumentProgress(int page, int total) {
     if (mounted)
-      setState(() => progress = 'إعداد الورقة ${ar(page)} من ${ar(total)}');
+      progressText.value = 'إعداد الورقة ${ar(page)} من ${ar(total)}';
   }
 
   Future<Uint8List> makeStudioPdf(List<PaperPage> pages) =>
@@ -279,16 +287,63 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     });
   }
 
-  Future<void> exportList(StudioList list, {required bool word}) async {
+  Future<void> download(List<PaperPage> pages, String title) async {
+    final word = await studioDialog<bool>(
+        builder: (dialog) => _StudioDialog(
+              title: const Text('صيغة التحميل'),
+              content: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text('$title · ${ar(pages.length)} ورقة',
+                        style: const TextStyle(color: _muted)),
+                    const SizedBox(height: 12),
+                    for (final (format, label, detail, icon, color) in [
+                      (
+                        false,
+                        'PDF عالي الدقة',
+                        'للطباعة والأرشفة',
+                        Icons.picture_as_pdf_outlined,
+                        const Color(0xff9c462c)
+                      ),
+                      (
+                        true,
+                        'Word قابل للتعديل',
+                        'عدّل العناوين والأسماء والدرجات داخل الجدول',
+                        Icons.description_outlined,
+                        const Color(0xff265590)
+                      ),
+                    ])
+                      Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Material(
+                            color: Colors.white,
+                            shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                                side: const BorderSide(color: _line)),
+                            clipBehavior: Clip.antiAlias,
+                            child: ListTile(
+                              leading: Icon(icon, color: color),
+                              title: Text(label,
+                                  style: const TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold)),
+                              subtitle: Text(detail,
+                                  style: const TextStyle(
+                                      fontSize: 11, color: _muted)),
+                              onTap: () => Navigator.pop(dialog, format),
+                            ),
+                          )),
+                  ]),
+            ));
+    if (word == null || !mounted) return;
     await runDocumentJob('إعداد الملف', 'تعذّر حفظ الملف', () async {
-      final pages = pagesFor(list);
       final bytes = word
-          ? await makeVisualDocx(pages, widget.logo, updateDocumentProgress,
+          ? await makeEditableDocx(pages, widget.logo, updateDocumentProgress,
               stamp: widget.stamp)
           : await makeStudioPdf(pages);
       if (!mounted) return;
       final saved = await saveAppFile(
-        documentName(list.title, word ? 'docx' : 'pdf'),
+        documentName(title, word ? 'docx' : 'pdf'),
         word
             ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
             : 'application/pdf',
@@ -422,13 +477,24 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
           )),
       ]),
       const SizedBox(height: 9),
-      dropdown('القائمة الحالية', list?.id, [
+      dropdown('القائمة الحالية', allGrade ? _allChoice : list?.id, [
+        if (allGradeLists.isNotEmpty)
+          const DropdownMenuItem(
+              value: _allChoice, child: Text('جميع القوائم')),
         for (final item in gradeLists)
           DropdownMenuItem(
               value: item.id,
               child: Text(item.title, overflow: TextOverflow.ellipsis))
       ], (id) {
-        if (id != null) select(gradeLists.firstWhere((item) => item.id == id));
+        if (id == _allChoice) {
+          setState(() {
+            pageIndex = 0;
+            allGrade = true;
+            table = false;
+          });
+        } else if (id != null) {
+          select(gradeLists.firstWhere((item) => item.id == id));
+        }
       }, key: const ValueKey('approved-list')),
       const SizedBox(height: 7),
       Wrap(spacing: 5, runSpacing: 5, children: [
@@ -437,43 +503,72 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
               icon: Icons.upload_file_outlined),
         action('معلمو مواد الصف', assignTeachers, icon: Icons.person_outline),
         action('مرشد الصف', assignAdvisor, icon: Icons.badge_outlined),
-        action('طباعة جميع قوائم الصف',
-            allGradeLists.isEmpty ? null : () => printLists(allGradeLists),
-            icon: Icons.print_outlined,
-            key: const ValueKey('approved-print-grade')),
       ]),
     ]));
   }
 
-  Widget heading(StudioList list, List<PaperPage> pages) => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('قائمة ${list.title}',
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold, fontSize: 24, height: 1.4)),
-          Text(
-              [
-                '${list.grade} الابتدائي',
-                if (list.section.isNotEmpty) 'شعبة ${list.section}',
-                PaperDesignCatalog.find(list.style)?.name ??
-                    'قالب المشروع الأصلي',
-              ].join(' · '),
-              style: const TextStyle(color: _muted, fontSize: 11)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 5, runSpacing: 5, children: [
-            action('معاينة مكبّرة', () => preview(pages)),
-            action('طباعة القائمة', () => printLists([list]),
-                background: _dark, icon: Icons.print_outlined),
-            action('حفظ PDF', () => exportList(list, word: false),
-                icon: Icons.picture_as_pdf_outlined),
-            action('حفظ Word', () => exportList(list, word: true),
-                icon: Icons.description_outlined),
-          ]),
-        ],
-      );
+  Widget heading(StudioList list, List<PaperPage> pages) {
+    final targets = allGrade ? studioListsForGrade(lists, grade) : [list];
+    final title = allGrade ? 'قوائم الصف $grade' : list.title;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(allGrade ? 'جميع قوائم الصف $grade' : 'قائمة ${list.title}',
+          style: const TextStyle(
+              fontWeight: FontWeight.bold, fontSize: 24, height: 1.4)),
+      Text(
+          allGrade
+              ? '${ar(targets.length)} قائمة · ${ar(pages.length)} ورقة · جميع المواد والقوائم العامة'
+              : [
+                  '${list.grade} الابتدائي',
+                  if (list.section.isNotEmpty) 'شعبة ${list.section}',
+                  PaperDesignCatalog.find(list.style)?.name ??
+                      'قالب المشروع الأصلي'
+                ].join(' · '),
+          style: const TextStyle(color: _muted, fontSize: 11)),
+      const SizedBox(height: 6),
+      Wrap(spacing: 5, runSpacing: 5, children: [
+        action('معاينة مكبّرة', () => preview(pages)),
+        action('طباعة', () => printLists(targets, title: title),
+            key: const ValueKey('approved-print'),
+            background: _dark,
+            icon: Icons.print_outlined),
+        action('تحميل', () => download(pages, title),
+            key: const ValueKey('approved-download'),
+            background: _accent,
+            icon: Icons.file_download_outlined),
+      ])
+    ]);
+  }
 
   Widget workbench(StudioList list, List<PaperPage> pages, int index) {
     final page = pages[index];
+    if (allGrade) {
+      return panel(Column(children: [
+        Row(children: [
+          Expanded(
+              child: Text(list.title,
+                  style: const TextStyle(fontWeight: FontWeight.bold))),
+          action('فتح القائمة', () => select(list), icon: Icons.edit_outlined),
+        ]),
+        const SizedBox(height: 6),
+        compactPaper(list, page),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          IconButton(
+              tooltip: 'الورقة السابقة',
+              onPressed: index == 0
+                  ? null
+                  : () => setState(() => pageIndex = index - 1),
+              icon: const Icon(Icons.chevron_right)),
+          Text('${ar(index + 1)} من ${ar(pages.length)}',
+              key: const ValueKey('approved-pager')),
+          IconButton(
+              tooltip: 'الورقة التالية',
+              onPressed: index + 1 == pages.length
+                  ? null
+                  : () => setState(() => pageIndex = index + 1),
+              icon: const Icon(Icons.chevron_left)),
+        ])
+      ]));
+    }
     return panel(
         Column(children: [
           Padding(
@@ -554,10 +649,13 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 child: Semantics(
                   label: 'معاينة ورقة الامتحان',
                   child: GestureDetector(
-                    onTapUp: (event) {
-                      final hit = painter.hit(event.localPosition, dimensions);
-                      if (hit != null) editCell(list, hit.$1, hit.$2);
-                    },
+                    onTapUp: allGrade
+                        ? null
+                        : (event) {
+                            final hit =
+                                painter.hit(event.localPosition, dimensions);
+                            if (hit != null) editCell(list, hit.$1, hit.$2);
+                          },
                     child: DecoratedBox(
                       decoration: const BoxDecoration(boxShadow: [
                         BoxShadow(
@@ -612,21 +710,27 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                         }))),
           ]),
           const SizedBox(height: 9),
-          const Text('نسخ القائمة الكاملة',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          const SizedBox(height: 5),
-          Wrap(spacing: 6, runSpacing: 5, children: [
-            for (final (count, label) in [
-              (1, 'نسخة واحدة'),
-              (2, 'نسختان'),
-              (3, list.copies > 2 ? '${ar(list.copies)} نسخ' : 'عدد آخر')
-            ])
-              action(label, () => setCopies(list, count),
-                  background:
-                      (count == 3 ? list.copies > 2 : list.copies == count)
-                          ? _dark
-                          : null),
-          ]),
+          if (allGrade)
+            const Text(
+                'تُطبع كل قائمة بعدد نسخها المحدّد. يشمل التحميل نسخة واحدة من كل قائمة بجميع أوراقها.',
+                style: TextStyle(color: _muted, fontSize: 12))
+          else ...[
+            const Text('نسخ القائمة الكاملة',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+            const SizedBox(height: 5),
+            Wrap(spacing: 6, runSpacing: 5, children: [
+              for (final (count, label) in [
+                (1, 'نسخة واحدة'),
+                (2, 'نسختان'),
+                (3, list.copies > 2 ? '${ar(list.copies)} نسخ' : 'عدد آخر')
+              ])
+                action(label, () => setCopies(list, count),
+                    background:
+                        (count == 3 ? list.copies > 2 : list.copies == count)
+                            ? _dark
+                            : null),
+            ]),
+          ],
           const SizedBox(height: 8),
           Wrap(spacing: 6, runSpacing: 5, children: [
             action(
@@ -637,34 +741,37 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
             action('ضبط الهوامش', editMargins,
                 icon: Icons.tune, background: margins.isZero ? null : _dark),
           ]),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            title: const Text('أوراق متتابعة', style: TextStyle(fontSize: 12)),
-            subtitle: Text(list.requestedPages == null
-                ? 'تلقائي'
-                : '${ar(list.requestedPages)} ورقة'),
-            children: [
-              const Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: Text('كل ورقة بنفس الحقول، ويستمر التسلسل في التالية.',
-                      style: TextStyle(color: _muted, fontSize: 11))),
-              const SizedBox(height: 5),
-              Wrap(spacing: 6, runSpacing: 5, children: [
-                for (final (count, label) in [
-                  (null, 'تلقائي'),
-                  (1, 'ورقة واحدة'),
-                  (2, 'ورقتان'),
-                  (3, 'عدد آخر')
-                ])
-                  action(label, () => setPageCount(list, count),
-                      background: (count == 3
-                              ? (list.requestedPages ?? 0) >= 3
-                              : list.requestedPages == count)
-                          ? _dark
-                          : null),
-              ]),
-            ],
-          ),
+          if (!allGrade)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title:
+                  const Text('أوراق متتابعة', style: TextStyle(fontSize: 12)),
+              subtitle: Text(list.requestedPages == null
+                  ? 'تلقائي'
+                  : '${ar(list.requestedPages)} ورقة'),
+              children: [
+                const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text(
+                        'كل ورقة بنفس الحقول، ويستمر التسلسل في التالية.',
+                        style: TextStyle(color: _muted, fontSize: 11))),
+                const SizedBox(height: 5),
+                Wrap(spacing: 6, runSpacing: 5, children: [
+                  for (final (count, label) in [
+                    (null, 'تلقائي'),
+                    (1, 'ورقة واحدة'),
+                    (2, 'ورقتان'),
+                    (3, 'عدد آخر')
+                  ])
+                    action(label, () => setPageCount(list, count),
+                        background: (count == 3
+                                ? (list.requestedPages ?? 0) >= 3
+                                : list.requestedPages == count)
+                            ? _dark
+                            : null),
+                ]),
+              ],
+            ),
         ],
       ));
 
@@ -701,8 +808,22 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   @override
   Widget build(BuildContext context) {
-    final list = current;
-    final pages = list == null ? null : pagesFor(list);
+    var list = current;
+    List<PaperPage>? pages;
+    if (allGrade) {
+      final batch = <PaperPage>[];
+      list = null;
+      for (final item in studioListsForGrade(lists, grade)) {
+        batch.addAll(pagesFor(item));
+        if (list == null && pageIndex < batch.length) list = item;
+      }
+      if (batch.isNotEmpty) {
+        pages = batch;
+        list ??= studioListsForGrade(lists, grade).last;
+      }
+    } else if (list != null) {
+      pages = pagesFor(list);
+    }
     final wide = MediaQuery.sizeOf(context).width >= 960;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
@@ -730,7 +851,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                         ),
                       )))),
             ]),
-            if (progress case final message?)
+            if (progress != null)
               Positioned.fill(
                   child: ColoredBox(
                 color: const Color(0x66000000),
@@ -741,7 +862,9 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
                     const CircularProgressIndicator(),
                     const SizedBox(height: 12),
-                    Text(message),
+                    ValueListenableBuilder<String>(
+                        valueListenable: progressText,
+                        builder: (_, message, __) => Text(message)),
                   ]),
                 ))),
               )),

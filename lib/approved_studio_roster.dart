@@ -76,12 +76,17 @@ class _RosterDestination {
   final StudioList list;
   final RosterImport roster;
 
+  bool get english => norm(list.originalTitle) == 'اللغة الإنجليزية';
   late final columns = [
     if (roster.students.isNotEmpty && !fields.contains('name'))
-      {'key': 'name', 'label': 'اسم التلميذ', 'width': 30},
+      {
+        'key': 'name',
+        'label': english ? 'Student Name' : 'اسم التلميذ',
+        'width': 30
+      },
     if (!fields.contains('code') &&
         roster.students.any((student) => student.code.isNotEmpty))
-      {'key': 'code', 'label': 'رقم القيد', 'width': 14},
+      {'key': 'code', 'label': english ? 'Reg. No.' : 'رقم القيد', 'width': 14},
   ];
   late final fields = list.columns.map((col) => col['key']).toSet();
 

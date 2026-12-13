@@ -50,6 +50,7 @@ extension _OpenListEditor on _ApprovedStudioState {
       if (oldGrade != list.grade && list.isPrimary && hasAdvisor(list.grade)) {
         list.data['advisor'] = advisorFor(list.grade);
       }
+      allGrade = false;
       grade = list.grade;
       generalOnly = list.isPrimary;
       selected = list.id;
@@ -324,8 +325,8 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
       if (columns.length > 1)
         _EditorCard(title: 'خلايا الصف ${ar(selected + 1)}', children: [
           for (var index = 1; index < columns.length; index++)
-            input(columns[index]['label'] as String,
-                list.cellValue(selected, index), (value) {
+            input(list.columnHeading(index), list.cellValue(selected, index),
+                (value) {
               list.setCell(selected, index, value);
               dirty = true;
             },

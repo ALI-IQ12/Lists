@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:archive/archive.dart';
 import 'package:exam_lists/approved_studio.dart';
 import 'package:exam_lists/model.dart';
 import 'package:exam_lists/paper.dart';
@@ -158,8 +159,45 @@ void main() {
       return 0;
     });
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-    await tester.tap(find.byKey(const ValueKey('approved-print-grade')));
-    for (var i = 0; i < 160 && !printDocument.isCompleted; i++) {
+    expect(find.text('طباعة'), findsOneWidget);
+    expect(find.text('تحميل'), findsOneWidget);
+    expect(find.text('حفظ PDF'), findsNothing);
+    expect(find.text('حفظ Word'), findsNothing);
+    expect(find.text('طباعة جميع قوائم الصف'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('approved-list')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('جميع القوائم'));
+    await tester.pumpAndSettle();
+    expect(find.text('جميع قوائم الصف الخامس'), findsOneWidget);
+    expect(find.text('١ من ٤'), findsOneWidget);
+    expect(saved['selected'], 'primary');
+    const files = MethodChannel('exam_lists/files');
+    final exports = <Map>[];
+    messenger.setMockMethodCallHandler(files, (call) async {
+      if (call.method == 'save') exports.add(call.arguments as Map);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(files, null));
+    await tester.tap(find.text('تحميل'));
+    await tester.pumpAndSettle();
+    expect(find.text('PDF عالي الدقة'), findsOneWidget);
+    await tester.tap(find.text('Word قابل للتعديل'));
+    for (var i = 0; i < 160 && exports.isEmpty; i++) {
+      await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    expect(exports.single['name'], 'قوائم الصف الخامس.docx');
+    final archive =
+        ZipDecoder().decodeBytes(exports.single['bytes'] as Uint8List);
+    final word = utf8.decode(archive.findFile('word/document.xml')!.content);
+    expect(RegExp('<w:tbl>').allMatches(word), hasLength(4));
+    expect(word, contains('النتائج العامة'));
+    expect(word, contains('العلوم'));
+    expect(word, isNot(contains('اللغة العربية')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('approved-print')));
+    for (var i = 0; i < 600 && !printDocument.isCompleted; i++) {
       await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 35)));
       await tester.pump(const Duration(milliseconds: 35));

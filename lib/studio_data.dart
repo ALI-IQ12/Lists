@@ -405,6 +405,19 @@ class StudioList {
     }
   }
 
+  String get originalTitle =>
+      text('sourceTitle').isEmpty ? title : text('sourceTitle');
+
+  String columnHeading(int index) {
+    final field = columns[index];
+    final label = field['label'] as String;
+    final sourceIndex = field['sourceIndex'] as int?;
+    if (norm(originalTitle) != 'اللغة الإنجليزية' ||
+        sourceIndex == null ||
+        field['customHeading'] == true) return label;
+    return englishHeading(label, sourceIndex);
+  }
+
   Template get template {
     final fields = columns;
     final source = data['source'] as Map?;
@@ -494,6 +507,12 @@ class StudioList {
           'y': y,
           'span': span,
           'rs': height,
+          'sourceIndex': fields[x]['sourceIndex'],
+          'customHeading': cell.$3 ||
+              (!sourceCell && fields[x]['sourceIndex'] == null) ||
+              (span == 1 &&
+                  y + height == depth &&
+                  fields[x]['customHeading'] == true),
           'label': cell.$3
               ? cell.$1['manualGroup'] ?? cell.$1['group']
               : sourceCell && (span > 1 || y + height < depth)
@@ -508,6 +527,7 @@ class StudioList {
     return Template({
       'g': grade,
       'm': title,
+      'sourceTitle': originalTitle,
       'sourceG': text('grade'),
       'sourceM': title,
       'cols': fields.length,

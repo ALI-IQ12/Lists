@@ -9,6 +9,7 @@ import 'package:exam_lists/paper.dart';
 import 'package:exam_lists/studio_data.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart';
+import 'package:xml/xml.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -89,7 +90,7 @@ void main() {
   });
 
   test(
-      'visual Word embeds each original sheet including margins and page breaks',
+      'Word keeps real editable tables, margins, merged cells and one shared logo',
       () async {
     final values = draft();
     final list = StudioList((values['lists'] as List)
@@ -102,19 +103,29 @@ void main() {
     final logo = await picture.toImage(8, 8);
     picture.dispose();
     addTearDown(logo.dispose);
-    final pages = list.pages('A4', 'portrait',
+    list.setCell(0, 2, 'علي & أحمد');
+    list.setCell(list.rowsPerSheet, 2, 'زيد');
+    final updated = list.pages('A4', 'portrait',
         margins: const PaperMargins(top: 5, left: 12));
-    final bytes = await makeVisualDocx(pages, logo, (_, total) {});
+    final bytes = await makeEditableDocx(updated, logo, (_, total) {});
     final archive = ZipDecoder().decodeBytes(bytes);
     final document =
         utf8.decode(archive.findFile('word/document.xml')!.content);
     expect(RegExp('<wp:anchor ').allMatches(document), hasLength(2));
     expect(RegExp('<w:pageBreakBefore/>').allMatches(document), hasLength(1));
-    expect(document, contains('<wp:posOffset>432000</wp:posOffset>'));
-    expect(document, contains('<wp:posOffset>180000</wp:posOffset>'));
-    expect(archive.findFile('word/media/page-1.png')!.content.take(4),
+    final root = XmlDocument.parse(document);
+    expect(root.findAllElements('w:tbl'), hasLength(2));
+    expect(root.findAllElements('w:tc').length, greaterThan(290));
+    expect(root.findAllElements('w:gridSpan'), isNotEmpty);
+    expect(root.findAllElements('w:vMerge'), isNotEmpty);
+    expect(document, contains('علي &amp; أحمد'));
+    expect(document, contains('زيد'));
+    expect(document, contains('<w:pgMar w:top="283"'));
+    expect(archive.files.where((f) => f.name.startsWith('word/media/')),
+        hasLength(1));
+    expect(archive.findFile('word/media/art1.png')!.content.take(4),
         [137, 80, 78, 71]);
-    expect(archive.findFile('word/media/page-2.png'), isNotNull);
+    expect(document, isNot(contains('page-1.png')));
   });
 
   test(
@@ -144,8 +155,54 @@ void main() {
     final output = latin1.decode(pdf);
     expect(
         RegExp(r'/Type\s*/Page\b').allMatches(output), hasLength(pages.length));
-    expect(RegExp(r'/Filter\s*/DCTDecode').allMatches(output),
-        hasLength(distinct));
+    expect(
+        RegExp(r'/Subtype\s*/Image\b').allMatches(output), hasLength(distinct));
+    expect(output, isNot(contains('/DCTDecode')));
+    expect(output, contains('/FlateDecode'));
+    expect(output, matches(RegExp(r'/Width\s+2480\b')));
+    expect(output, matches(RegExp(r'/Height\s+3508\b')));
     expect(pdf.length, lessThan(4 * 1024 * 1024));
+  });
+
+  test('English headers alone change, with the original geometry and marks',
+      () {
+    final lists = (draft()['lists'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(StudioList.new);
+    var count = 0;
+    for (final list in lists) {
+      final page = list.pages('A4', 'portrait').first;
+      final t = page.t;
+      if (t.subject != 'اللغة الإنجليزية') {
+        expect(t.cells.every((c) => c.label == c.heading), isTrue);
+        continue;
+      }
+      count++;
+      final original = source.singleWhere((e) => e.id == t.id);
+      final before = PaperLayout(makePages(original, page.v, {}).first);
+      final after = PaperLayout(page);
+      expect(after.xs, before.xs);
+      expect(after.ys, before.ys);
+      expect(t.cells.map((c) => c.heading),
+          containsAll(['No.', 'Student Name', 'Figures', 'Words']));
+      expect(t.cells.any((c) => RegExp('[ء-ي]').hasMatch(c.heading)), isFalse);
+      for (var i = 0; i < t.cols; i++) {
+        expect(list.columnHeading(i), isNot(matches(RegExp('[ء-ي]'))));
+      }
+      final word = ZipDecoder().decodeBytes(makeDocx([page]));
+      final root = XmlDocument.parse(
+          utf8.decode(word.findFile('word/document.xml')!.content));
+      final headers =
+          root.findAllElements('w:tr').take(t.h).map((r) => r.innerText).join();
+      expect(headers, contains('Student Name'));
+      expect(headers, isNot(matches(RegExp('[ء-ي]'))));
+      if (t.grade == 'الرابع') {
+        expect(t.cells.map((c) => c.heading),
+            containsAll(['Oral Total (10)', 'Written Total (10)']));
+      }
+      list.columns[2]['label'] = 'عنوان خاص';
+      expect(list.template.cells.map((c) => c.heading), contains('عنوان خاص'));
+    }
+    expect(count, 6);
   });
 }

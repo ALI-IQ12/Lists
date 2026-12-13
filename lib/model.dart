@@ -91,11 +91,70 @@ String norm(String s) =>
     }[s] ??
     s;
 
+// Translate only known source headings. Keep the source string for layout,
+// column roles, saved edits, and restoring the original templates.
+String englishHeading(String label, int sourceColumn) {
+  final key = label.replaceAll('ـ', '').replaceAll(' ', '');
+  if (key == 'المجموع(10)') {
+    return sourceColumn == 6 ? 'Oral Total (10)' : 'Written Total (10)';
+  }
+  return const {
+        'ن': 'No.',
+        'رقمالقيد': 'Reg. No.',
+        'اسمالتلميذ': 'Student Name',
+        'استيعاب(2)': 'Comprehension (2)',
+        'تحدث(2)': 'Speaking (2)',
+        'قراءة(2)': 'Reading (2)',
+        'كتابة(2)': 'Writing (2)',
+        'شراكة(2)': 'Participation (2)',
+        'الدرجةالنهائية': 'Final Mark',
+        'رقما': 'Figures',
+        'كتابة': 'Words',
+        'ت': 'No.',
+        'الشفهي(10)': 'Oral (10)',
+        'التحريري(10)': 'Written (10)',
+        'المجموع': 'Total',
+        'اصغاء(3)': 'Listening (3)',
+        'القراءة(3)': 'Reading (3)',
+        'التحدث(4)': 'Speaking (4)',
+        'استيعابقرائي(2)': 'Reading Comprehension (2)',
+        'قواعدووظائف(3)': 'Grammar & Functions (3)',
+        'مفردات(3)': 'Vocabulary (3)',
+        'خطوتنقيط(2)': 'Handwriting & Punctuation (2)',
+        'الشفهي(40)': 'Oral (40)',
+        'التحريري(60)': 'Written (60)',
+        'استيعاباصغاء(10)': 'Listening Comprehension (10)',
+        'القراءةالجهرية(10)': 'Reading Aloud (10)',
+        'التحدث(20)': 'Speaking (20)',
+        'استيعابقرائي(10)': 'Reading Comprehension (10)',
+        'املاء(10)': 'Dictation (10)',
+        'قواعدووظائف(20)': 'Grammar & Functions (20)',
+        'مفردات(10)': 'Vocabulary (10)',
+        'خطوتنقيط(10)': 'Handwriting & Punctuation (10)',
+        'الاستيعاب(10)الاصغائي(10)': 'Listening Comprehension (10)',
+        'النطقوالطلاقة(20)': 'Pronunciation & Fluency (20)',
+        'مجموعالشفهي(40)': 'Oral Total (40)',
+        'استيعابقرائتي(5)': 'Reading Comprehension (5)',
+        'نصوصالكتاب(5)': 'Textbook Passages (5)',
+        'قواعدوظائف(20)': 'Grammar & Functions (20)',
+        'الاملاء(5)': 'Spelling (5)',
+        'خطوتنقيط(5)': 'Handwriting & Punctuation (5)',
+        'الانشاء(10)': 'Composition (10)',
+        'مجموعالتحريري(60)': 'Written Total (60)',
+      }[key] ??
+      label;
+}
+
 class Cell {
-  final String label, dir;
+  final String label, dir, heading;
+  bool get translated => label != heading;
   final int x, y, span, rs;
-  Cell(Map<String, dynamic> j)
-      : label = j['label'] as String,
+  Cell(Map<String, dynamic> j, {bool english = false})
+      : heading = english && j['customHeading'] != true
+            ? englishHeading(
+                j['label'] as String, (j['sourceIndex'] ?? j['x']) as int)
+            : j['label'] as String,
+        label = j['label'] as String,
         dir = j['dir'] as String,
         x = j['x'] as int,
         y = j['y'] as int,
@@ -118,7 +177,9 @@ class Template {
         sourceRows = j['sourceRows'] as int,
         nameColumn = j['nameColumn'] as int?,
         cells = (j['cells'] as List)
-            .map((e) => Cell(Map<String, dynamic>.from(e as Map)))
+            .map((e) => Cell(Map<String, dynamic>.from(e as Map),
+                english: norm((j['sourceTitle'] ?? j['m']) as String) ==
+                    'اللغة الإنجليزية'))
             .toList();
   String get id => '$grade|$subject';
   bool get general => subject == 'النتائج العامة';

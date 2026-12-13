@@ -24,7 +24,7 @@ class _ColumnControls extends StatelessWidget {
                     index >= cell.x &&
                     index < cell.x + cell.span)
                 .firstOrNull
-                ?.label ??
+                ?.heading ??
             '')
         .toString();
   }
@@ -33,7 +33,8 @@ class _ColumnControls extends StatelessWidget {
     final columns = _editableColumns(list);
     final field = columns[index];
     final form = GlobalKey<FormState>();
-    var title = field['label'] as String;
+    final initialTitle = list.columnHeading(index);
+    var title = initialTitle;
     var width = (field['width'] as num?)?.toDouble() ?? 12;
     var direction = field['direction']?.toString() ??
         list.template.cells
@@ -104,7 +105,9 @@ class _ColumnControls extends StatelessWidget {
               ],
             ));
     if (saved != true || !context.mounted) return;
-    field.addAll({'label': title, 'width': width, 'direction': direction});
+    if (title != initialTitle)
+      field.addAll({'label': title, 'customHeading': true});
+    field.addAll({'width': width, 'direction': direction});
     onChanged(columns);
   }
 
@@ -113,7 +116,7 @@ class _ColumnControls extends StatelessWidget {
     final columns = _editableColumns(list);
     final original = columns[index];
     final form = GlobalKey<FormState>();
-    var title = split ? original['label'] as String : groupAt(index);
+    var title = split ? list.columnHeading(index) : groupAt(index);
     var first = title.contains('درج') ? 'رقمًا' : 'الجزء الأول';
     var second = title.contains('درج') ? 'كتابةً' : 'الجزء الثاني';
     TextFormField field(String label, String value, ValueChanged<String> save,
@@ -141,7 +144,7 @@ class _ColumnControls extends StatelessWidget {
                           Padding(
                               padding: const EdgeInsets.only(bottom: 9),
                               child: Text(
-                                  '${original['label']} · ${columns[index + 1]['label']}')),
+                                  '${list.columnHeading(index)} · ${list.columnHeading(index + 1)}')),
                         field(
                             'العنوان المشترك', title, (value) => title = value,
                             key: const ValueKey('editor-group-title')),
@@ -169,7 +172,8 @@ class _ColumnControls extends StatelessWidget {
     if (saved != true || !context.mounted) return;
     if (split) {
       final width = (original['width'] as num?)?.toDouble() ?? 12;
-      original.addAll({'label': first, 'width': width / 2});
+      original
+          .addAll({'label': first, 'customHeading': true, 'width': width / 2});
       columns.insert(index + 1,
           {'key': _newColumnKey(), 'label': second, 'width': width / 2});
     }
@@ -253,7 +257,7 @@ class _ColumnControls extends StatelessWidget {
         _EditorCard(children: [
           Row(children: [
             Expanded(
-                child: Text('${ar(index + 1)}. ${field['label']}',
+                child: Text('${ar(index + 1)}. ${list.columnHeading(index)}',
                     style: const TextStyle(fontWeight: FontWeight.w800))),
             if (index > 0) ...[
               IconButton(

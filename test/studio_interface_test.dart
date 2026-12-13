@@ -187,14 +187,16 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(files, null));
     for (final (label, extension, prefix) in [
-      ('حفظ Word', 'docx', 'PK'),
-      ('حفظ PDF', 'pdf', '%PDF')
+      ('Word قابل للتعديل', 'docx', 'PK'),
+      ('PDF عالي الدقة', 'pdf', '%PDF')
     ]) {
-      final button = find.text(label);
+      final button = find.text('تحميل');
       await tester.ensureVisible(button);
       await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label));
       for (var i = 0;
-          i < 160 &&
+          i < 600 &&
               !exports.any((file) => '${file['name']}'.endsWith(extension));
           i++) {
         await tester.runAsync(

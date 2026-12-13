@@ -1,13 +1,19 @@
 import 'dart:convert';
+import 'dart:io' as io show ZLibEncoder;
+import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:archive/archive.dart';
-import 'package:flutter/foundation.dart' show compute;
-import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf/src/pdf/format/num.dart' show PdfNum;
+import 'package:pdf/src/pdf/obj/xobject.dart' show PdfXObject;
+
 import 'model.dart';
 import 'paper.dart';
+import 'paper_designs.dart';
+
+part 'editable_word.dart';
 
 PdfPageFormat pdfFormat(Map<String, String> values) {
   final paper = values['size'] == 'A3' ? PdfPageFormat.a3 : PdfPageFormat.a4;
@@ -21,71 +27,114 @@ PdfPageFormat pdfFormat(Map<String, String> values) {
       marginLeft: margins.left * PdfPageFormat.mm);
 }
 
-Uint8List _compressSheet((int, int, Uint8List) pixels) => img.encodeJpg(
-    img.Image.fromBytes(
-        width: pixels.$1,
-        height: pixels.$2,
-        bytes: pixels.$3.buffer,
-        bytesOffset: pixels.$3.offsetInBytes,
-        numChannels: 4),
-    quality: 95);
+// The public PdfImage factory stores every uncompressed RGB bitmap until
+// the entire document is saved. Feed it an already-deflated image instead.
+class _SheetImage extends PdfXObject implements PdfImage {
+  _SheetImage(PdfDocument document, this.width, this.height)
+      : super(document, '/Image', isBinary: true) {
+    params['/Width'] = PdfNum(width);
+    params['/Height'] = PdfNum(height);
+    params['/ColorSpace'] = const PdfName('/DeviceRGB');
+    params['/BitsPerComponent'] = const PdfNum(8);
+    params['/Filter'] = const PdfName('/FlateDecode');
+  }
+  @override
+  final int width;
+  @override
+  final int height;
+  @override
+  PdfImageOrientation get orientation => PdfImageOrientation.topLeft;
+  @override
+  String get name => '/I$objser';
+}
 
-Future<ui.Image> _paintSheet(
-    PaperPage page, ui.Image logo, ui.Image? stamp, double dpi) async {
-  final scale = dpi / 96;
+typedef _Sheet = ({PdfImage image, List<PaperRule> rules});
+
+Future<_Sheet> _renderSheet(PdfDocument document, PaperPage page, ui.Image logo,
+    ui.Image? stamp) async {
   final size = paperSize(page.v);
+  const scale = 300 / 96;
   final width = (size.width * scale).round(),
       height = (size.height * scale).round();
   final recorder = ui.PictureRecorder();
   final canvas = ui.Canvas(recorder)
     ..scale(width / size.width, height / size.height);
-  PaperPainter(page, logo, stamp: stamp).paint(canvas, size);
+  final rules = <PaperRule>[];
+  PaperPainter(page, logo, stamp: stamp, pdfRules: rules).paint(canvas, size);
   final picture = recorder.endRecording();
+  final image = _SheetImage(document, width, height);
+  final sink = io.ZLibEncoder().startChunkedConversion(
+      ByteConversionSink.withCallback(image.buf.putBytes));
+  // Render in bounded strips. A3 landscape must not require a full 70 MB
+  // framebuffer, and every strip contributes to a single seamless image.
+  const bandHeight = 256;
+  final rgb = Uint8List(width * bandHeight * 3);
   try {
-    return await picture.toImage(width, height);
+    for (int y = 0; y < height; y += bandHeight) {
+      final rows = math.min(bandHeight, height - y);
+      final band = ui.PictureRecorder();
+      ui.Canvas(band)
+        ..translate(0, -y.toDouble())
+        ..drawColor(const ui.Color(0xffffffff), ui.BlendMode.src)
+        ..drawPicture(picture);
+      final part = band.endRecording();
+      final ui.Image tile;
+      try {
+        tile = await part.toImage(width, rows);
+      } finally {
+        part.dispose();
+      }
+      final ByteData? data;
+      try {
+        data = await tile.toByteData(format: ui.ImageByteFormat.rawRgba);
+      } finally {
+        tile.dispose();
+      }
+      if (data == null) throw StateError('تعذّر رسم الورقة');
+      final rgba = Uint8List.sublistView(data);
+      for (int src = 0, dst = 0; src < rgba.length; src += 4) {
+        rgb[dst++] = rgba[src];
+        rgb[dst++] = rgba[src + 1];
+        rgb[dst++] = rgba[src + 2];
+      }
+      sink.add(Uint8List.sublistView(rgb, 0, width * rows * 3));
+    }
   } finally {
     picture.dispose();
+    sink.close();
   }
-}
-
-Future<pw.MemoryImage> _renderSheet(
-    PaperPage page, ui.Image logo, ui.Image? stamp) async {
-  final image = await _paintSheet(page, logo, stamp, 150);
-  final width = image.width, height = image.height;
-  final ByteData? data;
-  try {
-    data = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
-  } finally {
-    image.dispose();
-  }
-  if (data == null) throw StateError('تعذر رسم الورقة');
-  // Keep only JPEG data in the document, so the PDF does not decode and hold
-  // all the full-size page bitmaps when printing a grade or multiple copies.
-  final compressed = await compute(_compressSheet, (
-    width,
-    height,
-    data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes)
-  ));
-  return pw.MemoryImage(compressed);
+  return (image: image, rules: rules);
 }
 
 Future<Uint8List> makePdf(
     List<PaperPage> pages, ui.Image logo, void Function(int, int) progress,
     {ui.Image? stamp}) async {
-  final doc = pw.Document();
-  final images = Map<PaperPage, pw.MemoryImage>.identity();
-  for (int i = 0; i < pages.length; i++) {
-    final page = pages[i];
-    final image = images[page] ??= await _renderSheet(page, logo, stamp);
+  final doc = PdfDocument();
+  final sheets = Map<PaperPage, _Sheet>.identity();
+  for (final (i, page) in pages.indexed) {
+    final sheet = sheets[page] ??= await _renderSheet(doc, page, logo, stamp);
     final format = pdfFormat(page.v);
-    doc.addPage(pw.Page(
-        pageFormat: format,
-        margin: pw.EdgeInsets.fromLTRB(format.marginLeft, format.marginTop,
-            format.marginRight, format.marginBottom),
-        build: (_) => pw.Image(image,
-            fit: pw.BoxFit.fill,
-            width: format.availableWidth,
-            height: format.availableHeight)));
+    final graphics = PdfPage(doc, pageFormat: format).getGraphics();
+    graphics.drawImage(sheet.image, format.marginLeft, format.marginBottom,
+        format.availableWidth, format.availableHeight);
+    // Keep the table lines sharp at any zoom. The native painter supplies
+    // identical coordinates for merged headings, custom widths and dotted rows.
+    const points = 72 / 96;
+    for (final rule in sheet.rules) {
+      final rect = rule.rect;
+      final x = format.marginLeft + rect.left * points;
+      final y = format.height - format.marginTop - rect.bottom * points;
+      graphics
+        ..setStrokeColor(PdfColor.fromInt(rule.color.toARGB32()))
+        ..setLineWidth(rule.width * points);
+      if (rect.isEmpty) {
+        graphics.drawLine(
+            x, y, x + rect.width * points, y + rect.height * points);
+      } else {
+        graphics.drawRect(x, y, rect.width * points, rect.height * points);
+      }
+      graphics.strokePath();
+    }
     progress(i + 1, pages.length);
   }
   return doc.save();
@@ -110,156 +159,6 @@ Uint8List pack(Map<String, String> files) {
   return Uint8List.fromList(ZipEncoder().encode(a));
 }
 
-/// Places the shared, lossless raster of each sheet at its physical page coordinates.
-Future<Uint8List> makeVisualDocx(
-    List<PaperPage> pages, ui.Image logo, void Function(int, int) progress,
-    {ui.Image? stamp}) async {
-  final archive = Archive();
-  void add(String name, List<int> bytes) =>
-      archive.addFile(ArchiveFile(name, bytes.length, bytes));
-  void markup(String name, String value) =>
-      add(name, utf8.encode('$xml$value'));
-  int emu(double points) => (points * 12700).round();
-  int twips(double points) => (points * 20).round();
-
-  final body = StringBuffer();
-  final media = StringBuffer('<Relationships xmlns="$rel">');
-  for (final (index, page) in pages.indexed) {
-    final number = index + 1;
-    final image = await _paintSheet(page, logo, stamp, 192);
-    final ByteData? png;
-    try {
-      png = await image.toByteData(format: ui.ImageByteFormat.png);
-    } finally {
-      image.dispose();
-    }
-    if (png == null) throw StateError('تعذّر تجهيز صورة الورقة');
-    add('word/media/page-$number.png',
-        png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes));
-    media.write(
-        '<Relationship Id="sheet$number" Type="$officeRel/image" Target="media/page-$number.png"/>');
-    final format = pdfFormat(page.v);
-    final width = emu(format.availableWidth),
-        height = emu(format.availableHeight);
-    body.write(
-        '''<w:p><w:pPr>${index == 0 ? '' : '<w:pageBreakBefore/>'}<w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/></w:pPr><w:r><w:drawing>
-<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="0" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">
-<wp:simplePos x="0" y="0"/>
-<wp:positionH relativeFrom="page"><wp:posOffset>${emu(format.marginLeft)}</wp:posOffset></wp:positionH>
-<wp:positionV relativeFrom="page"><wp:posOffset>${emu(format.marginTop)}</wp:posOffset></wp:positionV>
-<wp:extent cx="$width" cy="$height"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/>
-<wp:docPr id="$number" name="Sheet $number"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr>
-<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic>
-<pic:nvPicPr><pic:cNvPr id="$number" name="page-$number.png"/><pic:cNvPicPr/></pic:nvPicPr>
-<pic:blipFill><a:blip r:embed="sheet$number"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
-<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$width" cy="$height"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
-</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p>''');
-    progress(number, pages.length);
-  }
-  final format = pdfFormat(pages.first.v);
-  final landscape = pages.first.v['orientation'] == 'landscape';
-  body.write(
-      '<w:sectPr><w:pgSz w:w="${twips(format.width)}" w:h="${twips(format.height)}"${landscape ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="0" w:right="0" w:bottom="0" w:left="0" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>');
-  markup('[Content_Types].xml',
-      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
-  markup('_rels/.rels',
-      '<Relationships xmlns="$rel"><Relationship Id="rId1" Type="$officeRel/officeDocument" Target="word/document.xml"/></Relationships>');
-  markup('word/_rels/document.xml.rels', '$media</Relationships>');
-  markup('word/document.xml',
-      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="$officeRel" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>$body</w:body></w:document>');
-  return Uint8List.fromList(ZipEncoder().encode(archive));
-}
-
-String p(String s, {bool bold = false}) =>
-    '<w:p><w:pPr><w:bidi/><w:jc w:val="center"/><w:spacing w:after="0"/></w:pPr><w:r><w:rPr><w:rtl/>${bold ? '<w:b/>' : ''}<w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr><w:t xml:space="preserve">${x(ar(s))}</w:t></w:r></w:p>';
-String tc(String s,
-        {int span = 1,
-        String merge = '',
-        String dir = '',
-        bool bold = false}) =>
-    '<w:tc><w:tcPr>${span > 1 ? '<w:gridSpan w:val="$span"/>' : ''}${merge.isNotEmpty ? '<w:vMerge${merge == 'restart' ? ' w:val="restart"' : ''}/>' : ''}${dir.isNotEmpty ? '<w:textDirection w:val="${x(dir)}"/>' : ''}<w:vAlign w:val="center"/></w:tcPr>${p(s, bold: bold)}</w:tc>';
-Uint8List makeDocx(List<PaperPage> pages) {
-  final body = StringBuffer();
-  int twips(double points) => (points * 20).round();
-  for (int k = 0; k < pages.length; k++) {
-    final q = pages[k], t = q.t;
-    final pageWidth = twips(pdfFormat(q.v).availableWidth);
-    if (q.v['show-header'] != 'off') {
-      body.write(p('بسم الله الرحمن الرحيم', bold: true));
-    }
-    if (q.v['show-metadata'] != 'off') {
-      body.write(
-          p('${q.field('director')}     إدارة مدرسة ${q.school}', bold: true));
-      body.write(p(
-          'قائمة امتحان ${q.field('exam')}  •  العام الدراسي ${q.field('year')}  •  الدور (${q.field('round')})',
-          bold: true));
-      body.write(p(
-          'الصف / ${q.gradeText}   المادة / ${t.sourceSubject}   التاريخ / ${q.dateText}',
-          bold: true));
-    }
-    body.write(
-        '<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="$pageWidth" w:type="dxa"/><w:tblLayout w:type="fixed"/><w:tblBorders>${[
-      'top',
-      'left',
-      'bottom',
-      'right',
-      'insideH',
-      'insideV'
-    ].map((s) => '<w:$s w:val="single" w:sz="4" w:color="222222"/>').join()}</w:tblBorders></w:tblPr><w:tblGrid>');
-    final weights = [
-      for (final (index, weight) in t.weights.indexed)
-        setting(q.v, 'width|${t.id}|$index', weight, .3, 12)
-    ];
-    final sum = weights.reduce((a, b) => a + b);
-    for (final w in weights) {
-      body.write('<w:gridCol w:w="${(pageWidth * w / sum).round()}"/>');
-    }
-    body.write('</w:tblGrid>');
-    for (int y = 0; y < t.h; y++) {
-      body.write('<w:tr><w:trPr><w:tblHeader/></w:trPr>');
-      final cs = t.cells.where((c) => c.y <= y && c.y + c.rs > y).toList()
-        ..sort((a, b) => a.x.compareTo(b.x));
-      for (final c in cs) {
-        body.write(tc(c.y == y ? c.label : '',
-            span: c.span,
-            merge: c.rs > 1 ? (c.y == y ? 'restart' : 'continue') : '',
-            dir: c.dir,
-            bold: true));
-      }
-      body.write('</w:tr>');
-    }
-    for (int r = q.start; r < q.end; r++) {
-      body.write('<w:tr>');
-      for (int c = 0; c < t.cols; c++) {
-        body.write(tc(q.value(r, c)));
-      }
-      body.write('</w:tr>');
-    }
-    body.write('</w:tbl>');
-    if (q.v['show-stats'] != 'off')
-      body.write(p(q.statistics.join('     '), bold: true));
-    if (q.v['show-sign'] != 'off')
-      body.write(p(
-          '${q.signatureLabel} / ${q.teacher}                 مدير المدرسة / ${q.principal}',
-          bold: true));
-    if (k < pages.length - 1)
-      body.write('<w:p><w:r><w:br w:type="page"/></w:r></w:p>');
-  }
-  final v = pages.first.v;
-  final format = pdfFormat(v);
-  final land = v['orientation'] == 'landscape';
-  body.write(
-      '<w:sectPr><w:pgSz w:w="${twips(format.width)}" w:h="${twips(format.height)}"${land ? ' w:orient="landscape"' : ''}/><w:pgMar w:top="${twips(format.marginTop)}" w:bottom="${twips(format.marginBottom)}" w:left="${twips(format.marginLeft)}" w:right="${twips(format.marginRight)}" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr>');
-  return pack({
-    '[Content_Types].xml':
-        '$xml<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
-    '_rels/.rels':
-        '$xml<Relationships xmlns="$rel"><Relationship Id="rId1" Type="$officeRel/officeDocument" Target="word/document.xml"/></Relationships>',
-    'word/document.xml':
-        '$xml<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body</w:body></w:document>'
-  });
-}
-
 String colName(int i) {
   String s = '';
   for (i++; i > 0; i = (i - 1) ~/ 26) {
@@ -280,8 +179,8 @@ Uint8List makeXlsx(List<PaperPage> pages) {
     rels.write(
         '<Relationship Id="rId$n" Type="$officeRel/worksheet" Target="worksheets/sheet$n.xml"/>');
     final rows = <int, Map<int, (String, int)>>{}, merges = <String>[];
-    void set(int r, int c, String s, [int style = 0]) {
-      (rows[r] ??= {})[c] = (ar(s), style);
+    void set(int r, int c, String s, [int style = 0, bool translated = false]) {
+      (rows[r] ??= {})[c] = (translated ? s : ar(s), style);
     }
 
     void merge(int r, int c, int re, int ce) {
@@ -300,7 +199,7 @@ Uint8List makeXlsx(List<PaperPage> pages) {
     }
     const offset = 5;
     for (final c in t.cells) {
-      set(offset + c.y, c.x, c.label, c.dir.isEmpty ? 1 : 2);
+      set(offset + c.y, c.x, c.heading, c.dir.isEmpty ? 1 : 2, c.translated);
       merge(offset + c.y, c.x, offset + c.y + c.rs - 1, c.x + c.span - 1);
     }
     for (int r = q.start; r < q.end; r++) {

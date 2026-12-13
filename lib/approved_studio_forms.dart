@@ -230,7 +230,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                         for (var i = 1; i <= columns.length; i++)
                           DropdownMenuItem(
                             value: i,
-                            child: Text('بعد ${columns[i - 1]['label']}',
+                            child: Text('بعد ${list.columnHeading(i - 1)}',
                                 overflow: TextOverflow.ellipsis),
                           )
                       ],
@@ -268,8 +268,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
           dataRowMaxHeight: 39,
           headingRowHeight: 42,
           columns: [
-            for (final column in columns)
-              DataColumn(label: Text(column['label'] as String))
+            for (var i = 0; i < columns.length; i++)
+              DataColumn(label: Text(list.columnHeading(i)))
           ],
           rows: [
             for (var row = page.start;
@@ -293,8 +293,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
     var value = list.cellValue(row, col);
     final result = await studioDialog<bool>(
         builder: (dialog) => _StudioDialog(
-              title:
-                  Text('${list.columns[col]['label']} · الصف ${ar(row + 1)}'),
+              title: Text('${list.columnHeading(col)} · الصف ${ar(row + 1)}'),
               content: TextFormField(
                   initialValue: value,
                   autofocus: true,
@@ -705,6 +704,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
             : lists.indexWhere((item) => item.grade == chosenGrade);
         lists.insert(index < 0 ? lists.length : index, target);
       }
+      allGrade = false;
       grade = chosenGrade;
       generalOnly = target.isPrimary;
       selected = target.id;
@@ -981,6 +981,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
     );
     if (!mounted || confirmed != true || !lists.contains(list)) return;
     final saved = await change(() {
+      allGrade = false;
       trash.move(list);
       rememberedLists.removeWhere((_, id) => id == list.id);
       if (selected == list.id) selected = null;
