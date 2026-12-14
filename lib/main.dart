@@ -60,7 +60,6 @@ class _Store {
         for (final row in await _db.query('data'))
           row['k'] as String: jsonDecode(row['v'] as String),
       };
-
 }
 
 class _Workspace extends StatefulWidget {
@@ -76,8 +75,8 @@ class _WorkspaceState extends State<_Workspace> {
   ui.Image? _logo, _stamp;
   Map<String, dynamic>? _draft;
   late NativeStore _native;
-  bool _failed=false;
-  int _revision=0;
+  bool _failed = false;
+  int _revision = 0;
 
   @override
   void initState() {
@@ -101,16 +100,21 @@ class _WorkspaceState extends State<_Workspace> {
               as List;
       _originals = raw.cast<Map<String, dynamic>>().map(Template.new).toList();
       await _store.open();
-      final row=await _store._db.query('data',columns:['v'],where:'k=?',whereArgs:['workspace']);
-      final workspace=row.isEmpty?<String,dynamic>{}:jsonDecode(row.first['v'] as String) as Map<String,dynamic>;
-      final school=workspace['activeSchool'] as String? ?? 'default';
-      _native=NativeStore(_store._db,school);
+      final row = await _store._db.query('data',
+          columns: ['v'], where: 'k=?', whereArgs: ['workspace']);
+      final workspace = row.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(row.first['v'] as String) as Map<String, dynamic>;
+      final school = workspace['activeSchool'] as String? ?? 'default';
+      _native = NativeStore(_store._db, school);
       await _native.open();
-      var draft=await _native.read()??await _native.migrateCompact();
-      if(draft==null){
-        final data=await _store.readAll();
-        draft=(data['approved-studio/$school'] as Map<String,dynamic>?)??_legacyDraft(data,workspace);
-        if(workspace['stamp']!=null) draft['schoolIdentity']={'stamp':workspace['stamp']};
+      var draft = await _native.read() ?? await _native.migrateCompact();
+      if (draft == null) {
+        final data = await _store.readAll();
+        draft = (data['approved-studio/$school'] as Map<String, dynamic>?) ??
+            _legacyDraft(data, workspace);
+        if (workspace['stamp'] != null)
+          draft['schoolIdentity'] = {'stamp': workspace['stamp']};
         await _native.write(draft);
       }
       await _useDraft(draft);
@@ -157,44 +161,59 @@ class _WorkspaceState extends State<_Workspace> {
     );
   }
 
-  Future<void> _useDraft(Map<String,dynamic> draft) async {
+  Future<void> _useDraft(Map<String, dynamic> draft) async {
     Future<ui.Image?> readArt(String key) async {
-      final value=draft['schoolIdentity']?[key];
-      if(value is! String || value.isEmpty)return null;
-      try{return await _decode(base64Decode(value.split(',').last));}catch(_){return null;}
+      final value = draft['schoolIdentity']?[key];
+      if (value is! String || value.isEmpty) return null;
+      try {
+        return await _decode(base64Decode(value.split(',').last));
+      } catch (_) {
+        return null;
+      }
     }
-    final stamp=await readArt('stamp');
-    final logo=await readArt('logo')??await _decode((await rootBundle.load('assets/logo.png')).buffer.asUint8List());
-    if(!mounted){logo.dispose();stamp?.dispose();return;}
-    final oldLogo=_logo,oldStamp=_stamp;
-    setState((){
-      _draft=draft;
-      _logo=logo;
-      _stamp=stamp;
+
+    final stamp = await readArt('stamp');
+    final logo = await readArt('logo') ??
+        await _decode(
+            (await rootBundle.load('assets/logo.png')).buffer.asUint8List());
+    if (!mounted) {
+      logo.dispose();
+      stamp?.dispose();
+      return;
+    }
+    final oldLogo = _logo, oldStamp = _stamp;
+    setState(() {
+      _draft = draft;
+      _logo = logo;
+      _stamp = stamp;
       _revision++;
     });
-    WidgetsBinding.instance.addPostFrameCallback((_){oldLogo?.dispose();oldStamp?.dispose();});
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldLogo?.dispose();
+      oldStamp?.dispose();
+    });
   }
 
-  Future<bool> _backup() async{
+  Future<bool> _backup() async {
     await _native.idle;
-    final bytes=await compute(encodeBackup,_draft!);
-    return saveAppFile('قوائمي-نسخة-احتياطية.json','application/json',bytes);
+    final bytes = await compute(encodeBackup, _draft!);
+    return saveAppFile('قوائمي-نسخة-احتياطية.json', 'application/json', bytes);
   }
 
-  Future<bool> _restore() async{
-    final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json'],withData:true);
-    final bytes=result?.files.single.bytes;
-    if(bytes==null || !mounted)return false;
-    final value=await compute(decodeBackup,bytes);
+  Future<bool> _restore() async {
+    final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom, allowedExtensions: ['json'], withData: true);
+    final bytes = result?.files.single.bytes;
+    if (bytes == null || !mounted) return false;
+    final value = await compute(decodeBackup, bytes);
     await _native.write(value);
     await _useDraft(value);
     return true;
   }
 
-  Future<void> _restoreRevision(int revision) async{
-    final data=await _native.read(revision);
-    if(data==null)throw const FormatException();
+  Future<void> _restoreRevision(int revision) async {
+    final data = await _native.read(revision);
+    if (data == null) throw const FormatException();
     await _native.write(data);
     await _useDraft(data);
   }
@@ -217,14 +236,14 @@ class _WorkspaceState extends State<_Workspace> {
       revisions: _native.revisions,
       restoreRevision: _restoreRevision,
       reload: _useDraft,
-      waitForSave: ()=>_native.idle,
+      waitForSave: () => _native.idle,
       logo: _logo!,
       originalTemplates: _originals,
       stamp: _stamp,
       onSave: (draft) async {
-        final rev=_revision;
+        final rev = _revision;
         await _native.write(draft);
-        if(_revision==rev)_draft=draft;
+        if (_revision == rev) _draft = draft;
       },
       onBackup: _backup,
       onRestore: _restore,

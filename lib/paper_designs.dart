@@ -151,9 +151,10 @@ class PaperDesignCatalog {
           codec.dispose();
         }
       }
-      for(var i=0;i<_palettes.length;i++){
-        final design=await _extraDesign(json.first as Map<String,dynamic>,i);
-        designs[design.id]=design;
+      for (var i = 0; i < _palettes.length; i++) {
+        final design =
+            await _extraDesign(json.first as Map<String, dynamic>, i);
+        designs[design.id] = design;
       }
     } catch (_) {
       for (final design in designs.values) {

@@ -101,7 +101,7 @@ class ApprovedStudio extends StatefulWidget {
     this.onBackup,
     this.onRestore,
     this.stamp,
-    this.compactNavigation=false,
+    this.compactNavigation = false,
     this.revisions,
     this.restoreRevision,
     this.reload,
@@ -134,37 +134,60 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   String? selected;
   int pageIndex = 0;
   bool table = false;
-  int tab=0,category=-1;
-  String query='',filter='الكل',studentQuery='',designQuery='';
-  bool showTools=false;
-  final compare=<String>{};
-  final _pageCache=<StudioList,List<PaperPage>>{};
-  late final Future<void> _catalog=PaperDesignCatalog.load();
-  int get gradeIndex=>math.max(0,grades.indexOf(grade));
-  List<RecordData> get pupils=>registerFor(draft,lists,grade);
-  Future<void> switchTab(int next)async{
-    if(next==2||next==3){
-      try{await _catalog;}catch(_){if(mounted)notify('تعذّر فتح التصاميم');return;}
+  int tab = 0, category = -1;
+  String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
+  bool showTools = false;
+  final compare = <String>{};
+  final _pageCache = <StudioList, List<PaperPage>>{};
+  late final Future<void> _catalog = PaperDesignCatalog.load();
+  int get gradeIndex => math.max(0, grades.indexOf(grade));
+  List<RecordData> get pupils => registerFor(draft, lists, grade);
+  Future<void> switchTab(int next) async {
+    if (next == 2 || next == 3) {
+      try {
+        await _catalog;
+      } catch (_) {
+        if (mounted) notify('تعذّر فتح التصاميم');
+        return;
+      }
     }
-    if(!mounted)return;
-    setState((){tab=next;showTools=false;});
+    if (!mounted) return;
+    setState(() {
+      tab = next;
+      showTools = false;
+    });
     FocusManager.instance.primaryFocus?.unfocus();
   }
-  void updateView(VoidCallback fn)=>setState(fn);
-  void selectNative(StudioList list,{bool edit=false}){
-    setState((){
-      grade=list.grade;generalOnly=list.isPrimary;selected=list.id;
-      rememberedLists[scope]=selected!;
-      allGrade=false;pageIndex=0;table=false;compare.clear();
+
+  void updateView(VoidCallback fn) => setState(fn);
+  void selectNative(StudioList list, {bool edit = false}) {
+    setState(() {
+      grade = list.grade;
+      generalOnly = list.isPrimary;
+      selected = list.id;
+      rememberedLists[scope] = selected!;
+      allGrade = false;
+      pageIndex = 0;
+      table = false;
+      compare.clear();
     });
-    if(edit)switchTab(2);
+    if (edit) switchTab(2);
   }
-  void chooseGrade(String next){
-    final options=studioListsForGrade(lists,next);
-    final match=options.where((l)=>l.id==rememberedLists['$next|subject']).firstOrNull??options.firstOrNull;
-    if(match!=null)selectNative(match);
-    setState((){grade=next;studentQuery='';query='';});
+
+  void chooseGrade(String next) {
+    final options = studioListsForGrade(lists, next);
+    final match = options
+            .where((l) => l.id == rememberedLists['$next|subject'])
+            .firstOrNull ??
+        options.firstOrNull;
+    if (match != null) selectNative(match);
+    setState(() {
+      grade = next;
+      studentQuery = '';
+      query = '';
+    });
   }
+
   late bool generalOnly;
   // Batch output is a temporary view, never a list id in the saved draft.
   bool allGrade = false;
@@ -177,7 +200,9 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void initState() {
     super.initState();
-    draft = widget.compactNavigation ? widget.draft : jsonDecode(jsonEncode(widget.draft)) as Map<String, dynamic>;
+    draft = widget.compactNavigation
+        ? widget.draft
+        : jsonDecode(jsonEncode(widget.draft)) as Map<String, dynamic>;
     migrateStudioPrintSettings(draft);
     lists = (draft['lists'] as List)
         .cast<Map<String, dynamic>>()
@@ -207,8 +232,10 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   PaperMargins get margins =>
       PaperMargins.fromMap(draft['printMargins'] as Map?);
 
-  List<PaperPage> pagesFor(StudioList list) =>
-      widget.compactNavigation?_pageCache.putIfAbsent(list,()=>list.pages(size,orientation,margins:margins)):list.pages(size,orientation,margins:margins);
+  List<PaperPage> pagesFor(StudioList list) => widget.compactNavigation
+      ? _pageCache.putIfAbsent(
+          list, () => list.pages(size, orientation, margins: margins))
+      : list.pages(size, orientation, margins: margins);
 
   void focusEditor() {
     if (editorAnchor.currentContext case final section?) {
@@ -685,9 +712,12 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         final painter =
             PaperPreviewPainter(page, widget.logo, stamp: widget.stamp);
         final ratio = painter.size.aspectRatio;
-        final width = widget.compactNavigation?math.min(constraints.maxWidth-20,ratio>1?850.0:520.0):MediaQuery.sizeOf(context).width >= 960
-            ? math.min(constraints.maxWidth - 32, ratio > 1 ? 740.0 : 470.0)
-            : math.min(constraints.maxWidth * .75, ratio > 1 ? 302.0 : 246.0);
+        final width = widget.compactNavigation
+            ? math.min(constraints.maxWidth - 20, ratio > 1 ? 850.0 : 520.0)
+            : MediaQuery.sizeOf(context).width >= 960
+                ? math.min(constraints.maxWidth - 32, ratio > 1 ? 740.0 : 470.0)
+                : math.min(
+                    constraints.maxWidth * .75, ratio > 1 ? 302.0 : 246.0);
         final dimensions = Size(width, width / ratio);
         return ColoredBox(
           color: _canvas,
@@ -699,7 +729,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 child: Semantics(
                   label: 'معاينة ورقة الامتحان',
                   child: GestureDetector(
-                    onTapUp: allGrade || list.data['locked']==true
+                    onTapUp: allGrade || list.data['locked'] == true
                         ? null
                         : (event) {
                             final hit =
@@ -858,7 +888,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   @override
   Widget build(BuildContext context) {
-    if(widget.compactNavigation)return nativeScaffold();
+    if (widget.compactNavigation) return nativeScaffold();
     var list = current;
     List<PaperPage>? pages;
     if (allGrade) {

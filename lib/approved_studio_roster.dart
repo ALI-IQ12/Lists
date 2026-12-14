@@ -35,9 +35,12 @@ extension _ExcelRosterActions on _ApprovedStudioState {
     );
     if (!mounted || selection == null) return;
 
-    if(widget.compactNavigation){
-      for(final e in selection.assignments.entries){
-        appendNames(e.key.grade,[for(final person in sortRosterNames(e.value,selection.genders))<String,dynamic>{'name':person.name,'code':person.code}]);
+    if (widget.compactNavigation) {
+      for (final e in selection.assignments.entries) {
+        appendNames(e.key.grade, [
+          for (final person in sortRosterNames(e.value, selection.genders))
+            <String, dynamic>{'name': person.name, 'code': person.code}
+        ]);
       }
       return;
     }

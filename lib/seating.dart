@@ -1,134 +1,207 @@
 import 'dart:math' as math;
 import 'native_data.dart';
 
-typedef Seat = ({int grade,int index,int number,String name});
+typedef Seat = ({int grade, int index, int number, String name});
 typedef Desk = List<Seat?>;
 
-class SeatingPage{
-  SeatingPage(this.group,this.index,this.sector,this.count,this.desks);
+class SeatingPage {
+  SeatingPage(this.group, this.index, this.sector, this.count, this.desks);
   final String group;
-  final int index,sector,count;
+  final int index, sector, count;
   final List<Desk> desks;
 
   /// Desk order is top-down in the rightmost lane and bottom-up in
   /// every second lane. The two places within a desk reverse as well.
-  List<List<Desk>> columns(int total){
-    var offset=0;
-    return List.generate(total,(i){
-      final n=desks.length~/total+(i<desks.length%total?1:0);
-      final lane=desks.sublist(offset,offset+n);
-      offset+=n;
-      return i.isEven?lane:[for(final desk in lane.reversed)desk.reversed.toList()];
+  List<List<Desk>> columns(int total) {
+    var offset = 0;
+    return List.generate(total, (i) {
+      final n = desks.length ~/ total + (i < desks.length % total ? 1 : 0);
+      final lane = desks.sublist(offset, offset + n);
+      offset += n;
+      return i.isEven
+          ? lane
+          : [for (final desk in lane.reversed) desk.reversed.toList()];
     });
   }
 }
 
 class SeatingPlan {
-  SeatingPlan(this.rosters,this.config,{int focus=0}){
-    cols=[1,2,3,4].contains(config['cols'])?config['cols'] as int:3;
-    per=config['per']==2?2:1;
-    mixed=config['mode']=='mix';
-    allow=config['allow']==true;
-    landscape=config['orientation']=='landscape';
-    quota=positive(config['sheetSize']);
-    first=positive(config['sector'],1);
-    final picks=config['picks'];
-    selected=List.generate(rosters.length,(g){
-      final p=picks is List && g<picks.length?picks[g]:null;
-      return p=='all'?'all':p is List?p.whereType<int>().toSet():null;
+  SeatingPlan(this.rosters, this.config, {int focus = 0}) {
+    cols = [1, 2, 3, 4].contains(config['cols']) ? config['cols'] as int : 3;
+    per = config['per'] == 2 ? 2 : 1;
+    mixed = config['mode'] == 'mix';
+    allow = config['allow'] == true;
+    landscape = config['orientation'] == 'landscape';
+    quota = positive(config['sheetSize']);
+    first = positive(config['sector'], 1);
+    final picks = config['picks'];
+    selected = List.generate(rosters.length, (g) {
+      final p = picks is List && g < picks.length ? picks[g] : null;
+      return p == 'all'
+          ? 'all'
+          : p is List
+              ? p.whereType<int>().toSet()
+              : null;
     });
-    if(selected.every((s)=>s==null))selected[focus]='all';
-    final data=config['sheets'] as Map? ?? {};
-    for(final e in data.entries){
-      sheets[e.key.toString()]=[for(final r in e.value as List)<String,dynamic>{'sector':positive(r['sector']),'size':positive(r['size'])}];
+    if (selected.every((s) => s == null)) selected[focus] = 'all';
+    final data = config['sheets'] as Map? ?? {};
+    for (final e in data.entries) {
+      sheets[e.key.toString()] = [
+        for (final r in e.value as List)
+          <String, dynamic>{
+            'sector': positive(r['sector']),
+            'size': positive(r['size'])
+          }
+      ];
     }
     build();
   }
   final List<List<RecordData>> rosters;
   final RecordData config;
   late List<Object?> selected;
-  late int cols,per,quota,first;
-  late bool mixed,allow,landscape;
-  final sheets=<String,List<RecordData>>{};
-  final pages=<SeatingPage>[];
-  int gridRows=1,total=0,vacant=0;
+  late int cols, per, quota, first;
+  late bool mixed, allow, landscape;
+  final sheets = <String, List<RecordData>>{};
+  final pages = <SeatingPage>[];
+  int gridRows = 1, total = 0, vacant = 0;
   String? error;
-  int get defaultQuota=>cols*(landscape?(per==2?6:7):12);
-  static int positive(dynamic n,[int fallback=0])=>n is int && n>0 && n<=999999?n:fallback;
-  List<int> available(int g)=>[for(final (i,p) in rosters[g].indexed)if((p['name']??'').toString().trim().isNotEmpty)i];
-  List<int> ids(int g){
-    final pick=selected[g];
-    if(pick==null)return [];
-    return available(g).where((i)=>pick=='all'||(pick as Set<int>).contains(i)).toList();
+  int get defaultQuota => cols * (landscape ? (per == 2 ? 6 : 7) : 12);
+  static int positive(dynamic n, [int fallback = 0]) =>
+      n is int && n > 0 && n <= 999999 ? n : fallback;
+  List<int> available(int g) => [
+        for (final (i, p) in rosters[g].indexed)
+          if ((p['name'] ?? '').toString().trim().isNotEmpty) i
+      ];
+  List<int> ids(int g) {
+    final pick = selected[g];
+    if (pick == null) return [];
+    return available(g)
+        .where((i) => pick == 'all' || (pick as Set<int>).contains(i))
+        .toList();
   }
 
-  RecordData toJson()=>{'cols':cols,'per':per,'mode':mixed?'mix':'solo','allow':allow,
-    'orientation':landscape?'landscape':'portrait','sheetSize':quota,'sector':first,'sheets':sheets,
-    'picks':[for(final s in selected)s is Set<int>?s.toList():s]};
+  RecordData toJson() => {
+        'cols': cols,
+        'per': per,
+        'mode': mixed ? 'mix' : 'solo',
+        'allow': allow,
+        'orientation': landscape ? 'landscape' : 'portrait',
+        'sheetSize': quota,
+        'sector': first,
+        'sheets': sheets,
+        'picks': [for (final s in selected) s is Set<int> ? s.toList() : s]
+      };
 
-  void setPage(SeatingPage p,{int? count,int? sector}){
-    final rows=sheets.putIfAbsent(p.group,()=>[]);
-    while(rows.length<=p.index){rows.add(<String,dynamic>{});}
-    if(count!=null)rows[p.index]['size']=count;
-    if(sector!=null)rows[p.index]['sector']=sector;
+  void setPage(SeatingPage p, {int? count, int? sector}) {
+    final rows = sheets.putIfAbsent(p.group, () => []);
+    while (rows.length <= p.index) {
+      rows.add(<String, dynamic>{});
+    }
+    if (count != null) rows[p.index]['size'] = count;
+    if (sector != null) rows[p.index]['sector'] = sector;
     build();
   }
 
-  void build(){
-    pages.clear();gridRows=1;total=0;vacant=0;error=null;
-    final groups={for(int i=0;i<rosters.length;i++)i:ids(i)}..removeWhere((_,v)=>v.isEmpty);
-    total=groups.values.fold<int>(0,(n,l)=>n+l.length);
-    if(total==0){error='اختر أسماء التلاميذ أولًا';return;}
-    if(mixed && groups.length<2){error='اختر تلاميذ من صفين على الأقل للدمج';return;}
-    if(!allow && per==2 && (mixed?total.isOdd:groups.values.any((q)=>q.length.isOdd))){
-      error='يلزم عدد زوجي لتلميذين في كل رحلة. عدّل الاختيار أو اسمح بمقاعد شاغرة.';return;
+  void build() {
+    pages.clear();
+    gridRows = 1;
+    total = 0;
+    vacant = 0;
+    error = null;
+    final groups = {for (int i = 0; i < rosters.length; i++) i: ids(i)}
+      ..removeWhere((_, v) => v.isEmpty);
+    total = groups.values.fold<int>(0, (n, l) => n + l.length);
+    if (total == 0) {
+      error = 'اختر أسماء التلاميذ أولًا';
+      return;
     }
-    if(mixed && !allow && groups.values.any((q)=>q.length>(total+1)~/2)){
-      error='لا يمكن التناوب بهذه الأعداد. عدّل الاختيار أو اسمح بمقاعد شاغرة.';return;
+    if (mixed && groups.length < 2) {
+      error = 'اختر تلاميذ من صفين على الأقل للدمج';
+      return;
     }
-    for(final batch in mixed?[groups]:[for(final e in groups.entries){e.key:e.value}]){
-      final key=mixed?'mix':'class${batch.keys.first}';
-      final remaining={for(final e in batch.entries)e.key:e.value.length};
-      final ordered=<Seat>[];
-      var previous=-1;
-      while(true){
+    if (!allow &&
+        per == 2 &&
+        (mixed ? total.isOdd : groups.values.any((q) => q.length.isOdd))) {
+      error =
+          'يلزم عدد زوجي لتلميذين في كل رحلة. عدّل الاختيار أو اسمح بمقاعد شاغرة.';
+      return;
+    }
+    if (mixed &&
+        !allow &&
+        groups.values.any((q) => q.length > (total + 1) ~/ 2)) {
+      error =
+          'لا يمكن التناوب بهذه الأعداد. عدّل الاختيار أو اسمح بمقاعد شاغرة.';
+      return;
+    }
+    for (final batch in mixed
+        ? [groups]
+        : [
+            for (final e in groups.entries) {e.key: e.value}
+          ]) {
+      final key = mixed ? 'mix' : 'class${batch.keys.first}';
+      final remaining = {for (final e in batch.entries) e.key: e.value.length};
+      final ordered = <Seat>[];
+      var previous = -1;
+      while (true) {
         int? next;
-        for(final g in batch.keys){
-          if(g!=previous && remaining[g]!>0 && (next==null || remaining[g]!>remaining[next]!))next=g;
+        for (final g in batch.keys) {
+          if (g != previous &&
+              remaining[g]! > 0 &&
+              (next == null || remaining[g]! > remaining[next]!)) next = g;
         }
-        next??=remaining.keys.where((g)=>remaining[g]!>0).firstOrNull;
-        if(next==null)break;
-        final g=next;
-        final index=batch[g]![batch[g]!.length-remaining[g]!];
-        remaining[g]=remaining[g]!-1;
-        ordered.add((grade:g,index:index,number:ordered.length+1,name:rosters[g][index]['name'] as String));
-        previous=g;
+        next ??= remaining.keys.where((g) => remaining[g]! > 0).firstOrNull;
+        if (next == null) break;
+        final g = next;
+        final index = batch[g]![batch[g]!.length - remaining[g]!];
+        remaining[g] = remaining[g]! - 1;
+        ordered.add((
+          grade: g,
+          index: index,
+          number: ordered.length + 1,
+          name: rosters[g][index]['name'] as String
+        ));
+        previous = g;
       }
-      var cursor=0,index=0;
-      while(cursor<ordered.length){
-        final row=sheets[key]?.elementAtOrNull(index);
-        var limit=positive(row?['size'],quota==0?defaultQuota:quota);
-        if(!allow && per==2 && limit.isOdd)limit=math.max(2,limit-1);
-        final part=ordered.sublist(cursor,math.min(cursor+limit,ordered.length));
-        final desks=<Desk>[];
-        for(final person in part){
-          if(per==1){
-            if(mixed && desks.isNotEmpty && desks.last.first?.grade==person.grade){
-              desks.add([null]);vacant++;
+      var cursor = 0, index = 0;
+      while (cursor < ordered.length) {
+        final row = sheets[key]?.elementAtOrNull(index);
+        var limit = positive(row?['size'], quota == 0 ? defaultQuota : quota);
+        if (!allow && per == 2 && limit.isOdd) limit = math.max(2, limit - 1);
+        final part =
+            ordered.sublist(cursor, math.min(cursor + limit, ordered.length));
+        final desks = <Desk>[];
+        for (final person in part) {
+          if (per == 1) {
+            if (mixed &&
+                desks.isNotEmpty &&
+                desks.last.first?.grade == person.grade) {
+              desks.add([null]);
+              vacant++;
             }
             desks.add([person]);
-          }else if(desks.isNotEmpty && desks.last.last==null && (!mixed || desks.last.first!.grade!=person.grade)){
-            desks.last[1]=person;
-          }else{
-            desks.add([person,null]);
+          } else if (desks.isNotEmpty &&
+              desks.last.last == null &&
+              (!mixed || desks.last.first!.grade != person.grade)) {
+            desks.last[1] = person;
+          } else {
+            desks.add([person, null]);
           }
         }
-        if(per==2)vacant+=desks.length*2-part.length;
-        gridRows=math.max(gridRows,(desks.length/cols).ceil());
-        pages.add(SeatingPage(key,index,positive(row?['sector'],first+pages.length),part.length,desks));
-        index++;cursor+=part.length;
+        if (per == 2) vacant += desks.length * 2 - part.length;
+        gridRows = math.max(gridRows, (desks.length / cols).ceil());
+        pages.add(SeatingPage(
+            key,
+            index,
+            positive(row?['sector'], first + pages.length),
+            part.length,
+            desks));
+        index++;
+        cursor += part.length;
       }
     }
-    if(!allow && vacant>0){pages.clear();error='عدّل التوزيع أو اسمح بمقاعد شاغرة';}
+    if (!allow && vacant > 0) {
+      pages.clear();
+      error = 'عدّل التوزيع أو اسمح بمقاعد شاغرة';
+    }
   }
 }
