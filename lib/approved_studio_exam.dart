@@ -29,7 +29,7 @@ extension ApprovedStudioExamFile on _ApprovedStudioState {
           {});
     final answer =
         await Navigator.of(context).push<_ExamResult>(MaterialPageRoute(
-            builder: (_) => _ExamFileScreen(
+            builder: (_) => Theme(data:_approvedTheme,child:_ExamFileScreen(
                   grade: grade,
                   lists: lists,
                   current: list?.id,
@@ -39,7 +39,7 @@ extension ApprovedStudioExamFile on _ApprovedStudioState {
                     for (final (key, _) in _examFields)
                       key: (preset[key] ?? values[key] ?? '').toString()
                   },
-                )));
+                ))));
     if (!mounted || answer == null) return;
     if (answer.restore) {
       try {

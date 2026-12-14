@@ -65,75 +65,118 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                 Expanded(
                     child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: _studioButton(e.$2, ()=>update(()=>assign(e.$1)),
-                          key:ValueKey('seat-option-$label-${e.$1}'), selected:e.$1==value,compact:true)))
+                        child: _studioButton(
+                            e.$2, () => update(() => assign(e.$1)),
+                            key: ValueKey('seat-option-$label-${e.$1}'),
+                            selected: e.$1 == value,
+                            compact: true)))
             ])
           ]));
 
   Widget gradeButton(int g) {
-    final count=plan.ids(g).length;
-    return Expanded(child:Padding(padding: const EdgeInsets.all(3),
-      child:_studioButton('${grades[g]} · ${ar(count)}',
-          plan.available(g).isEmpty ? null : ()=>pick(g),
-          key:ValueKey('seating-grade-$g'), compact:true,
-          selected:count>0,icon:Icons.add_circle_outline,iconColor:gradeColors[g])));
+    final count = plan.ids(g).length;
+    return Expanded(
+        child: Padding(
+            padding: const EdgeInsets.all(3),
+            child: _studioButton('${grades[g]} · ${ar(count)}',
+                plan.available(g).isEmpty ? null : () => pick(g),
+                key: ValueKey('seating-grade-$g'),
+                compact: true,
+                selected: count > 0,
+                icon: Icons.add_circle_outline,
+                iconColor: gradeColors[g])));
   }
 
   void rearrange(VoidCallback change, [StateSetter? refresh]) {
     setState(change);
-    refresh?.call((){});
-    widget.save(plan.toJson(),widget.fields['principal']??'');
+    refresh?.call(() {});
+    widget.save(plan.toJson(), widget.fields['principal'] ?? '');
   }
 
   Widget seatingView([StateSetter? refresh]) {
-    final page=plan.pages[index];
-    final painter=SeatingPainter(plan,page,widget.fields);
-    final paper=painter.paperSize;
-    return AspectRatio(aspectRatio:paper.aspectRatio,child:LayoutBuilder(builder:(_,bounds){
-      final sx=bounds.maxWidth/paper.width, sy=bounds.maxHeight/paper.height;
-      return Stack(fit:StackFit.expand,children:[
-        RepaintBoundary(child:CustomPaint(painter:painter)),
-        for(final cell in painter.cards())
-          Positioned.fromRect(rect:Rect.fromLTWH(cell.rect.left*sx,cell.rect.top*sy,
-              cell.rect.width*sx,cell.rect.height*sy),
-            child:DragTarget<int>(
-              key:ValueKey('seat-${cell.slot}'),
-              onWillAcceptWithDetails:(event)=>event.data!=cell.slot,
-              onAcceptWithDetails:(event)=>rearrange(()=>plan.swap(page,event.data,cell.slot),refresh),
-              builder:(_,over,__) {
-                final p=cell.person;
-                final area=DecoratedBox(decoration:BoxDecoration(
-                  color:over.isEmpty?Colors.transparent:_accent.withValues(alpha:.38),
-                  borderRadius:BorderRadius.circular(5),
-                  border:over.isEmpty?null:Border.all(color:_green,width:2)),
-                  child:const SizedBox.expand());
-                if(p==null) return area;
-                return Semantics(label:'${p.name}، الصف ${grades[p.grade]}، مقعد ${ar(p.number)}',
-                  child:LongPressDraggable<int>(data:cell.slot,
-                    maxSimultaneousDrags:1,
-                    dragAnchorStrategy:pointerDragAnchorStrategy,
-                    feedback:FractionalTranslation(translation:const Offset(-.5,-1.25),
-                      child:Material(elevation:6,color:_schoolTints[p.grade],
-                        borderRadius:BorderRadius.circular(12),
-                        child:Container(constraints:const BoxConstraints(maxWidth:190),
-                          padding:const EdgeInsets.symmetric(horizontal:15,vertical:8),
-                          child:Text('${p.name}\nالصف ${grades[p.grade]}',
-                            textAlign:TextAlign.center,
-                            style:const TextStyle(fontFamily:'Cairo',fontWeight:FontWeight.bold,
-                              fontSize:13,color:_ink))))),
-                    childWhenDragging:const ColoredBox(color:Colors.white60),
-                    child:area));
-              }))
-      ]);
-    }));
+    final page = plan.pages[index];
+    final painter = SeatingPainter(plan, page, widget.fields);
+    final paper = painter.paperSize;
+    return AspectRatio(
+        aspectRatio: paper.aspectRatio,
+        child: LayoutBuilder(builder: (_, bounds) {
+          final sx = bounds.maxWidth / paper.width,
+              sy = bounds.maxHeight / paper.height;
+          return Stack(fit: StackFit.expand, children: [
+            RepaintBoundary(child: CustomPaint(painter: painter)),
+            for (final cell in painter.cards())
+              Positioned.fromRect(
+                  rect: Rect.fromLTWH(cell.rect.left * sx, cell.rect.top * sy,
+                      cell.rect.width * sx, cell.rect.height * sy),
+                  child: DragTarget<int>(
+                      key: ValueKey('seat-${cell.slot}'),
+                      onWillAcceptWithDetails: (event) =>
+                          event.data != cell.slot,
+                      onAcceptWithDetails: (event) => rearrange(
+                          () => plan.swap(page, event.data, cell.slot),
+                          refresh),
+                      builder: (_, over, __) {
+                        final p = cell.person;
+                        final area = DecoratedBox(
+                            decoration: BoxDecoration(
+                                color: over.isEmpty
+                                    ? Colors.transparent
+                                    : _accent.withValues(alpha: .38),
+                                borderRadius: BorderRadius.circular(5),
+                                border: over.isEmpty
+                                    ? null
+                                    : Border.all(color: _green, width: 2)),
+                            child: const SizedBox.expand());
+                        if (p == null) return area;
+                        return Semantics(
+                            label:
+                                '${p.name}، الصف ${grades[p.grade]}، مقعد ${ar(p.number)}',
+                            child: LongPressDraggable<int>(
+                                data: cell.slot,
+                                maxSimultaneousDrags: 1,
+                                dragAnchorStrategy: pointerDragAnchorStrategy,
+                                feedback: FractionalTranslation(
+                                    translation: const Offset(-.5, -1.25),
+                                    child: Material(
+                                        elevation: 6,
+                                        color: _schoolTints[p.grade],
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                            constraints: const BoxConstraints(
+                                                maxWidth: 190),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 15, vertical: 8),
+                                            child: Text(
+                                                '${p.name}\nالصف ${grades[p.grade]}',
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                    fontFamily: 'Cairo',
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 13,
+                                                    color: _ink))))),
+                                childWhenDragging:
+                                    const ColoredBox(color: Colors.white60),
+                                child: area));
+                      }))
+          ]);
+        }));
   }
 
-  Future<void> zoom() => showDialog<void>(context:context,builder:(ctx)=>
-    StatefulBuilder(builder:(_,refresh)=>Dialog.fullscreen(
-      child:Theme(data:_approvedTheme,child:Scaffold(
-        appBar:AppBar(title:Text('قطاع رقم ${ar(plan.pages[index].sector)}'),
-          backgroundColor:_dark,foregroundColor:Colors.white),
-        body:Center(child:InteractiveViewer(maxScale:9,child:seatingView(refresh))))))));
+  Future<void> zoom() => showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+          builder: (_, refresh) => Dialog.fullscreen(
+              child: Theme(
+                  data: _approvedTheme,
+                  child: Scaffold(
+                      appBar: AppBar(
+                          title:
+                              Text('قطاع رقم ${ar(plan.pages[index].sector)}'),
+                          backgroundColor: _dark,
+                          foregroundColor: Colors.white),
+                      body: Center(
+                          child: InteractiveViewer(
+                              maxScale: 9, child: seatingView(refresh))))))));
 
   Future<void> pick(int g) async {
     final possible = plan.available(g);
@@ -411,9 +454,12 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                   Text('اختيار التلاميذ · ${ar(plan.total)}',
                                       style: const TextStyle(
                                           fontWeight: FontWeight.bold)),
-                                  const SizedBox(height:4),
-                                  for(var row=0;row<2;row++)
-                                    Row(children:[for(var col=0; col<3;col++) gradeButton(row*3+col)]),
+                                  const SizedBox(height: 4),
+                                  for (var row = 0; row < 2; row++)
+                                    Row(children: [
+                                      for (var col = 0; col < 3; col++)
+                                        gradeButton(row * 3 + col)
+                                    ]),
                                   _gap,
                                   options(
                                       'عدد الأعمدة',
@@ -480,13 +526,19 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                           onPressed: zoom,
                                           icon: const Icon(Icons.fullscreen))
                                     ]),
-                                    const Text('اضغط مطوّلًا على بطاقة واسحبها إلى مقعد آخر لتبديل المكان.',
-                                      style:TextStyle(fontSize:12,color:_muted)),
-                                    const SizedBox(height:6),
+                                    const Text(
+                                        'اضغط مطوّلًا على بطاقة واسحبها إلى مقعد آخر لتبديل المكان.',
+                                        style: TextStyle(
+                                            fontSize: 12, color: _muted)),
+                                    const SizedBox(height: 6),
                                     view,
-                                    if(plan.hasOrder(pages[index]))
-                                      TextButton.icon(onPressed:()=>rearrange(()=>plan.resetOrder(pages[index])),
-                                        icon:const Icon(Icons.restart_alt),label:const Text('إعادة ترتيب هذه الورقة تلقائيًا')),
+                                    if (plan.hasOrder(pages[index]))
+                                      TextButton.icon(
+                                          onPressed: () => rearrange(() =>
+                                              plan.resetOrder(pages[index])),
+                                          icon: const Icon(Icons.restart_alt),
+                                          label: const Text(
+                                              'إعادة ترتيب هذه الورقة تلقائيًا')),
                                     _gap,
                                     if (busy)
                                       const LinearProgressIndicator()

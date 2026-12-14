@@ -640,7 +640,9 @@ class StudioList {
       _ => 1.0
     };
     final capacity = (data['capacity'] as int?)?.clamp(1, 200) ??
-        (29 *
+        // The original general sheets have up to 30 rows. At 29 the final
+        // placeholder became a separate, apparently empty results sheet.
+        ((isPrimary ? 30 : 29) *
                 (orientation == 'landscape' ? .65 : 1) *
                 (size == 'A3' ? 1.4 : 1) *
                 density)

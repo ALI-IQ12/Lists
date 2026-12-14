@@ -43,56 +43,91 @@ const _canvas = Color(0xffdfe5df);
 const _muted = Color(0xff607573);
 
 // The same check, shape and palette are used by all mutually exclusive controls.
-const _buttonShape = RoundedRectangleBorder(
-  borderRadius: BorderRadius.all(Radius.circular(12)));
+const _buttonShape =
+    RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(12)));
 
-Widget _studioButton(String text, VoidCallback? onPressed, {
-  Key? key, Color? fill, IconData? icon, bool? selected,
-  bool compact = false, bool darkSurface = false, Color? iconColor,
+Widget _studioButton(
+  String text,
+  VoidCallback? onPressed, {
+  Key? key,
+  Color? fill,
+  IconData? icon,
+  bool? selected,
+  bool compact = false,
+  bool darkSurface = false,
+  Color? iconColor,
 }) {
   final active = selected == true;
   final dark = active || fill == _dark;
-  final base = active ? _dark : fill ?? (darkSurface ? const Color(0xff203f43) : Colors.white);
+  final base = active
+      ? _dark
+      : fill ?? (darkSurface ? const Color(0xff203f43) : Colors.white);
   final lightText = dark || (darkSurface && fill == null);
-  final border = active ? _accent : darkSurface && fill == null
-      ? Colors.white24 : fill ?? _line;
+  final border = active
+      ? _accent
+      : darkSurface && fill == null
+          ? Colors.white24
+          : fill ?? _line;
   final glyph = active ? Icons.check_circle_rounded : icon;
   final label = Row(mainAxisSize: MainAxisSize.min, children: [
     if (glyph != null) ...[
-      Icon(glyph, size: compact ? 16 : 18,
-        color: active ? _accent : onPressed == null ? null : iconColor),
+      Icon(glyph,
+          size: compact ? 16 : 18,
+          color: active
+              ? _accent
+              : onPressed == null
+                  ? null
+                  : iconColor),
       const SizedBox(width: 4),
     ],
-    Flexible(child: Text(text, textAlign: TextAlign.center, maxLines: 2,
-        style: TextStyle(fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w700))),
+    Flexible(
+        child: Text(text,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            style: TextStyle(
+                fontSize: compact ? 11.5 : 12, fontWeight: FontWeight.w700))),
   ]);
-  return Semantics(selected: selected, button: true, child: FilledButton(
-    key: key, onPressed: onPressed,
-    style: FilledButton.styleFrom(
-      foregroundColor: lightText ? Colors.white : _ink,
-      backgroundColor: base,
-      disabledBackgroundColor: darkSurface ? Colors.white10 : const Color(0xffeff2f1),
-      disabledForegroundColor: darkSurface ? Colors.white54 : _muted,
-      minimumSize: Size(0, compact ? 36 : 42),
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      padding: EdgeInsets.symmetric(horizontal: compact ? 5 : 9, vertical: 6),
-      side: BorderSide(color: border, width: active ? 1.5 : 1),
-      shape: _buttonShape),
-    child: selected == null ? label : FittedBox(fit: BoxFit.scaleDown, child: label),
-  ));
+  return Semantics(
+      selected: selected,
+      button: true,
+      child: FilledButton(
+        key: key,
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+            foregroundColor: lightText ? Colors.white : _ink,
+            backgroundColor: base,
+            disabledBackgroundColor:
+                darkSurface ? Colors.white10 : const Color(0xffeff2f1),
+            disabledForegroundColor: darkSurface ? Colors.white54 : _muted,
+            minimumSize: Size(0, compact ? 36 : 42),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding:
+                EdgeInsets.symmetric(horizontal: compact ? 5 : 9, vertical: 6),
+            side: BorderSide(color: border, width: active ? 1.5 : 1),
+            shape: _buttonShape),
+        child: selected == null
+            ? label
+            : FittedBox(fit: BoxFit.scaleDown, child: label),
+      ));
 }
 
 final _approvedTheme = ThemeData(
   colorScheme: ColorScheme.fromSeed(seedColor: _dark, surface: Colors.white)
       .copyWith(primary: _dark, onPrimary: Colors.white, onSurface: _ink),
   checkboxTheme: CheckboxThemeData(
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
-    checkColor: const WidgetStatePropertyAll(_accent),
-    fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? _dark : null)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      checkColor: const WidgetStatePropertyAll(_accent),
+      fillColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? _dark : null)),
   switchTheme: SwitchThemeData(
-    thumbColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? _accent : null),
-    trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? _brand : null),
-    thumbIcon: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? const Icon(Icons.check, color: _brand) : null)),
+      thumbColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? _accent : null),
+      trackColor: WidgetStateProperty.resolveWith(
+          (s) => s.contains(WidgetState.selected) ? _brand : null),
+      thumbIcon: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected)
+              ? const Icon(Icons.check, color: _brand)
+              : null)),
   fontFamily: 'Cairo',
   fontFamilyFallback: const [paperFontFamily, 'Roboto'],
   scaffoldBackgroundColor: _cream,
@@ -433,11 +468,13 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     return '${safe.isEmpty ? 'قوائمي' : safe}.$extension';
   }
 
-  Future<void> printLists(List<StudioList> items, {String? title, int? copies}) async {
+  Future<void> printLists(List<StudioList> items,
+      {String? title, int? copies}) async {
     if (items.isEmpty) return;
     await runDocumentJob('إعداد الطباعة', 'تعذّر إعداد الطباعة', () async {
       await _catalog;
-      final pages = studioPrintPages(items, size, orientation, margins, copies:copies);
+      final pages =
+          studioPrintPages(items, size, orientation, margins, copies: copies);
       final pdf = await makeStudioPdf(pages);
       if (!mounted) return;
       await Printing.layoutPdf(
@@ -527,9 +564,13 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
       ));
 
   Widget action(String label, VoidCallback? callback,
-    {Color? background, IconData? icon, Key? key, bool? active}) =>
-    _studioButton(label, callback, key:key, fill:background, icon:icon,
-       selected:active, compact:true);
+          {Color? background, IconData? icon, Key? key, bool? active}) =>
+      _studioButton(label, callback,
+          key: key,
+          fill: background,
+          icon: icon,
+          selected: active,
+          compact: true);
 
   Widget panel(Widget child,
           {EdgeInsetsGeometry padding = const EdgeInsets.all(10)}) =>
@@ -880,7 +921,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 (3, list.copies > 2 ? '${ar(list.copies)} نسخ' : 'عدد آخر')
               ])
                 action(label, () => setCopies(list, count),
-                    active: count == 3 ? list.copies > 2 : list.copies == count),
+                    active:
+                        count == 3 ? list.copies > 2 : list.copies == count),
             ]),
           ],
           const SizedBox(height: 8),
@@ -916,8 +958,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 action(caption, () => setPageCount(list, count),
                     key: ValueKey('page-count-$count'),
                     active: count == 3
-                            ? (list.requestedPages ?? 0) > 2
-                            : list.requestedPages == count)
+                        ? (list.requestedPages ?? 0) > 2
+                        : list.requestedPages == count)
             ]),
           ],
         ],

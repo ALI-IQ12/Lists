@@ -53,8 +53,8 @@ extension _NativeShell on _ApprovedStudioState {
 
   Widget cmd(String text, IconData icon, VoidCallback? onTap,
           {Color? color, bool? active}) =>
-      _studioButton(text, onTap, icon: icon, fill: color, selected: active,
-          darkSurface: night);
+      _studioButton(text, onTap,
+          icon: icon, fill: color, selected: active, darkSurface: night);
 
   Widget pair(Widget first, Widget second) =>
       Row(children: [Expanded(child: first), _space, Expanded(child: second)]);
@@ -473,8 +473,13 @@ extension _NativeShell on _ApprovedStudioState {
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 6),
                                   decoration: BoxDecoration(
-                                      color: tab == i ? const Color(0xff30494c) : null,
-                                      border: Border.all(color: tab == i ? _orange : Colors.transparent),
+                                      color: tab == i
+                                          ? const Color(0xff30494c)
+                                          : null,
+                                      border: Border.all(
+                                          color: tab == i
+                                              ? _orange
+                                              : Colors.transparent),
                                       borderRadius: BorderRadius.circular(17)),
                                   child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -834,45 +839,71 @@ extension _NativeShell on _ApprovedStudioState {
         builder: (ctx) => StatefulBuilder(
             builder: (dialog, refresh) => _StudioDialog(
                     title: Text('مركز الطباعة · $grade'),
-                    content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('عدد النسخ لكل قائمة محددة',
-                        style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      Row(children: [
-                        for (final (n, name) in [
-                          (1,'نسخة واحدة'),(2,'نسختان'),
-                          (3,(copies??0)>2 ? '${ar(copies)} نسخ' : 'عدد آخر')
-                        ]) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal:2),
-                          child: action(name, () async {
-                            final result = n == 3 ? await askNumber('نسخ كل قائمة', 'عدد النسخ الكاملة',
-                              math.max(3, copies??3), 3, studioMaxCopies) : n;
-                            if (result!=null && dialog.mounted) refresh(()=>copies=result);
-                          },key:ValueKey('batch-copies-$n'),active:n==3?(copies??0)>2:copies==n)))
-                      ]),
-                      const SizedBox(height: 6),
-                      action('حسب إعداد كل قائمة', ()=>refresh(()=>copies=null),active:copies==null,icon:Icons.tune),
-                      const Divider(height:18),
-                      CheckboxListTile(
-                          title: const Text('جميع القوائم'),
-                          value:
-                              group.isNotEmpty && chosen.length == group.length,
-                          onChanged: (v) => refresh(() {
-                                chosen.clear();
-                                if (v == true) chosen.addAll(group);
-                              })),
-                      for (final l in group)
-                        CheckboxListTile(
-                            title: Text(l.title),
-                            subtitle: Text('${ar(copies ?? l.copies)} نسخة'),
-                            value: chosen.contains(l),
-                            onChanged: (v) => refresh(() {
-                                  if (v == true) {
-                                    chosen.add(l);
-                                  } else {
-                                    chosen.remove(l);
-                                  }
-                                }))
-                    ]),
+                    content: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('عدد النسخ لكل قائمة محددة',
+                              style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 6),
+                          Row(children: [
+                            for (final (n, name) in [
+                              (1, 'نسخة واحدة'),
+                              (2, 'نسختان'),
+                              (
+                                3,
+                                (copies ?? 0) > 2
+                                    ? '${ar(copies)} نسخ'
+                                    : 'عدد آخر'
+                              )
+                            ])
+                              Expanded(
+                                  child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 2),
+                                      child: action(name, () async {
+                                        final result = n == 3
+                                            ? await askNumber(
+                                                'نسخ كل قائمة',
+                                                'عدد النسخ الكاملة',
+                                                math.max(3, copies ?? 3),
+                                                3,
+                                                studioMaxCopies)
+                                            : n;
+                                        if (result != null && dialog.mounted)
+                                          refresh(() => copies = result);
+                                      },
+                                          key: ValueKey('batch-copies-$n'),
+                                          active: n == 3
+                                              ? (copies ?? 0) > 2
+                                              : copies == n)))
+                          ]),
+                          const SizedBox(height: 6),
+                          action('حسب إعداد كل قائمة',
+                              () => refresh(() => copies = null),
+                              active: copies == null, icon: Icons.tune),
+                          const Divider(height: 18),
+                          CheckboxListTile(
+                              title: const Text('جميع القوائم'),
+                              value: group.isNotEmpty &&
+                                  chosen.length == group.length,
+                              onChanged: (v) => refresh(() {
+                                    chosen.clear();
+                                    if (v == true) chosen.addAll(group);
+                                  })),
+                          for (final l in group)
+                            CheckboxListTile(
+                                title: Text(l.title),
+                                subtitle:
+                                    Text('${ar(copies ?? l.copies)} نسخة'),
+                                value: chosen.contains(l),
+                                onChanged: (v) => refresh(() {
+                                      if (v == true) {
+                                        chosen.add(l);
+                                      } else {
+                                        chosen.remove(l);
+                                      }
+                                    }))
+                        ]),
                     actions: [
                       for (final item in [
                         ('settings', 'الهوامش'),
@@ -881,9 +912,11 @@ extension _NativeShell on _ApprovedStudioState {
                         ('print', 'طباعة')
                       ])
                         TextButton(
-                            onPressed: item.$1 == 'settings' ? editMargins : chosen.isEmpty
-                                ? null
-                                : () => Navigator.pop(ctx, item.$1),
+                            onPressed: item.$1 == 'settings'
+                                ? editMargins
+                                : chosen.isEmpty
+                                    ? null
+                                    : () => Navigator.pop(ctx, item.$1),
                             child: Text(item.$2))
                     ])));
     if (!mounted || command == null) return;
@@ -892,10 +925,11 @@ extension _NativeShell on _ApprovedStudioState {
     await _catalog;
     if (!mounted) return;
     if (command == 'print') {
-      await printLists(targets,copies:copies);
+      await printLists(targets, copies: copies);
       return;
     }
-    final pages = studioPrintPages(targets,size,orientation,margins,copies:copies);
+    final pages =
+        studioPrintPages(targets, size, orientation, margins, copies: copies);
     if (command == 'download') {
       await download(pages, 'قوائم الصف $grade');
     } else {
