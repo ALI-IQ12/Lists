@@ -95,6 +95,8 @@ jobs:
             printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
           fi
           test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          sed -i -E '/^hw.lcd.(density|width|height)\s*=/d' "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf '\nhw.lcd.width=780\nhw.lcd.height=1688\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
           echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           "$ANDROID_HOME/emulator/emulator" -list-avds
       - name: Verify an in-place upgrade and navigate all five tabs in Android 15
@@ -112,8 +114,23 @@ jobs:
             sleep 2
           done
           adb shell input keyevent 82
-          adb shell wm size 780x1688
-          adb shell wm density 320
+          adb shell wm size
+          adb shell wm density
+          sleep 20
+          function check_focus() {
+            for i in {1..8}; do
+              focus=$(adb shell dumpsys window | grep -m1 -F 'mCurrentFocus=' || true)
+              echo "FOCUS $focus"
+              if [[ "$focus" == *"com.school.exam_lists/.MainActivity"* ]]; then return 0; fi
+              if [[ "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input tap 340 896
+              elif [[ "$i" == 4 || "$i" == 7 ]]; then
+                adb shell am start -W -n "$pkg/.MainActivity"
+              fi
+              sleep 3
+            done
+            return 1
+          }
           adb shell settings put global window_animation_scale 0
           adb shell settings put global transition_animation_scale 0
           adb shell settings put global animator_duration_scale 0
@@ -132,9 +149,12 @@ jobs:
             fi
             base64 -w 128 "$RUNNER_TEMP/$1.jpg" | sed "s/^/SHOT-$1 /"
           }
+          adb shell input keyevent 82
           adb install Qawaemi-v17.3.0.apk
           adb shell am start -W -n "$pkg/.MainActivity"
-          sleep 8
+          sleep 12
+          check_focus
+          sleep 5
           adb shell pidof "$pkg"
           capture_screen old
           memory_sample
@@ -146,14 +166,20 @@ jobs:
           sleep 6
           pid=$(adb shell pidof "$pkg" | tr -d '\r')
           test -n "$pid"
+          check_focus
+          sleep 4
           capture_screen home
           memory_sample
           for x in 530 390 250 110 670; do
-            adb shell input tap "$x" 1544
-            sleep 2
+            check_focus
+            adb shell input tap "$x" 1570
+            sleep 4
+            check_focus
             capture_screen "tab$x"
             test "$(adb shell pidof "$pkg" | tr -d '\r')" = "$pid"
           done
+          sha256sum "$RUNNER_TEMP"/tab*.png
+          test "$(sha256sum "$RUNNER_TEMP"/tab*.png | cut -d" " -f1 | sort -u | wc -l)" = 5
           adb logcat -d --pid="$pid" > "$RUNNER_TEMP/app.log"
           if grep -E 'Unhandled Exception|FATAL EXCEPTION|ANR in com.school.exam_lists' "$RUNNER_TEMP/app.log"; then exit 1; fi
           echo 'ANDROID_UPGRADE_OK'
