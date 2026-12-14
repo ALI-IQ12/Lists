@@ -88,14 +88,25 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
-          echo no | avdmanager create avd --name smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_5
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/smoke-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_5 --path "$ANDROID_AVD_HOME/smoke.avd"
+          if [[ ! -f "$ANDROID_AVD_HOME/smoke.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
       - name: Verify an in-place upgrade and navigate all five tabs in Android 15
         timeout-minutes: 8
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-audio -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3000 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-audio -no-window -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3000 >"$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'tail -n 20 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
-          timeout 160 adb wait-for-device
+          ep=$!
+          sleep 5
+          kill -0 "$ep"
+          timeout 90 adb wait-for-device
           for n in {1..90}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
             sleep 2
