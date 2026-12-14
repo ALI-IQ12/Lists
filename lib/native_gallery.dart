@@ -110,9 +110,13 @@ extension _NativeGallery on _ApprovedStudioState {
               itemBuilder: (_, i) {
                 final design = shown[i];
                 final active = compare.contains(design.id);
-                final page = designPage(l, design.id);
-                final painter =
-                    PaperPreviewPainter(page, widget.logo, stamp: widget.stamp);
+                // Cache only recently visible thumbnail layouts. Flutter's
+                // repaint boundary retains the raster while the tile is visible.
+                final key=(l,design.id);
+                final painter = _designCache.remove(key) ??
+                  PaperPreviewPainter(designPage(l, design.id),widget.logo,stamp:widget.stamp);
+                _designCache[key]=painter;
+                if(_designCache.length>24)_designCache.remove(_designCache.keys.first);
                 return box(
                     Column(children: [
                       Expanded(

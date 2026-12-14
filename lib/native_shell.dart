@@ -251,7 +251,7 @@ extension _NativeShell on _ApprovedStudioState {
     final l = current;
     final narrow = MediaQuery.sizeOf(context).width < 370;
     Widget topIcon(IconData icon, String name, VoidCallback action) =>
-        IconButton(
+        SizedBox(width:narrow?34:40,height:42,child:IconButton(
             onPressed: action,
             tooltip: name,
             padding: EdgeInsets.zero,
@@ -259,7 +259,7 @@ extension _NativeShell on _ApprovedStudioState {
             color: Colors.white,
             constraints:
                 BoxConstraints.tightFor(width: narrow ? 34 : 40, height: 42),
-            icon: Icon(icon));
+            icon: Icon(icon)));
     return Container(
         decoration: BoxDecoration(
             color: _brand,
@@ -296,7 +296,7 @@ extension _NativeShell on _ApprovedStudioState {
                       () => change(() => draft['night'] = !night)),
                 topIcon(Icons.settings_outlined, 'الإعدادات', settings),
                 const SizedBox(width: 6),
-                cmd('إضافة قائمة', Icons.add, () => editList(), color: _orange),
+                SizedBox(width:narrow?98:116,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('إضافة قائمة', Icons.add, () => editList(), color: _orange))),
               ]),
               if (tab == 0 && l != null) ...[
                 const Divider(color: Colors.white12, height: 23),
@@ -395,6 +395,7 @@ extension _NativeShell on _ApprovedStudioState {
             return;
           }
           await widget.waitForSave?.call();
+          if (mounted && _savingFailed && !await confirm('لم تُحفظ التغييرات. هل تريد الخروج رغم ذلك؟'))return;
           if (mounted) SystemNavigator.pop();
         },
         child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -514,7 +515,7 @@ extension _NativeShell on _ApprovedStudioState {
   }
 
   Widget listRow(StudioList l, {bool library = false, int? drag}) {
-    final selected = l.id == current?.id;
+    final selected = l.id == this.selected;
     return box(
         Row(children: [
           if (drag != null)

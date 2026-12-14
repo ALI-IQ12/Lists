@@ -8,7 +8,28 @@ permissions:
 env:
   FLUTTER_VERSION: '3.50.1'
 jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Check formatting and emit formatted sources for review
+        run: |
+          files="lib/native*.dart lib/seating*.dart lib/extra_designs.dart lib/approved_studio.dart lib/approved_studio_forms.dart lib/approved_studio_roster.dart lib/main.dart lib/studio_data.dart lib/exports.dart lib/paper_designs.dart lib/paper.dart test/native*.dart test/studio_interface_test.dart"
+          dart format $files || true
+          tar -czf - $files | base64 -w 140 | sed 's/^/FORMATTED /'
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --reporter expanded
+        if: always()
   build:
+    needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
@@ -72,16 +93,6 @@ jobs:
         run: |
           gh release download v17.3.0 --pattern 'Qawaemi-v17.3.0.apk' --dir "$RUNNER_TEMP"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/Qawaemi-v17.3.0.apk"
-      - name: Check formatting and emit formatted sources for review
-        run: |
-          files="lib/native*.dart lib/seating*.dart lib/extra_designs.dart lib/approved_studio.dart lib/approved_studio_forms.dart lib/approved_studio_roster.dart lib/main.dart lib/studio_data.dart lib/exports.dart lib/paper_designs.dart test/native*.dart"
-          dart format $files || true
-          tar -czf - $files | base64 -w 140 | sed 's/^/FORMATTED /'
-      - name: Static analysis
-        run: flutter analyze --no-fatal-infos
-      - name: Run tests
-        if: always()
-        run: flutter test --reporter expanded
       - name: Build release APK
         run: flutter build apk --release
       - name: Prepare aligned Android package for offline signing
@@ -143,6 +154,7 @@ jobs:
           retention-days: 2
 
   windows:
+    needs: verify
     name: Windows x64 installer
     runs-on: windows-2025
     timeout-minutes: 35
@@ -189,4 +201,3 @@ jobs:
           path: build/installer/Qawaemi-v${{ steps.version.outputs.version }}-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
-

@@ -611,7 +611,9 @@ class PaperPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant PaperPainter oldDelegate) => true;
+  bool shouldRepaint(covariant PaperPainter oldDelegate) =>
+      !identical(oldDelegate.page, page) || oldDelegate.logo != logo ||
+      oldDelegate.stamp != stamp || oldDelegate.selectedElement != selectedElement;
 }
 
 List<PaperPage> fittedPages(

@@ -259,6 +259,25 @@ extension ApprovedStudioForms on _ApprovedStudioState {
 
   Widget editableGrid(StudioList list, PaperPage page) {
     final columns = list.columns;
+    if(widget.compactNavigation){
+      final widths=[for(final col in columns)col['key']=='sequence'?45.0:col['key']=='name'?176.0:105.0];
+      final width=widths.fold<double>(0,(a,b)=>a+b);
+      final length=math.min(page.end,list.editableRowCount)-page.start;
+      Widget line(int? row)=>Row(children:[
+        for(final (i,w) in widths.indexed)SizedBox(width:w,height:44,child:Material(
+          color:row==null?_brand:row.isEven?Colors.white:_mint,
+          child:InkWell(onTap:row==null||i==0?null:()=>editCell(list,row,i),
+            child:Container(alignment:Alignment.center,padding:const EdgeInsets.symmetric(horizontal:4),
+              decoration:BoxDecoration(border:Border.all(color:_line,width:.4)),
+              child:Text(row==null?list.columnHeading(i):ar(list.cellValue(row,i)),maxLines:2,
+                overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
+                style:TextStyle(color:row==null?Colors.white:_ink,fontSize:12,fontWeight:row==null?FontWeight.bold:null))))))]);
+      return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:width,
+        height:44+math.min(415.0,44.0*length),child:Column(children:[
+        line(null),Expanded(child:ListView.builder(key:PageStorageKey('grid-${list.id}-${page.index}'),
+          primary:false,itemExtent:44,itemCount:length,itemBuilder:(_,i)=>line(page.start+i)))
+      ])));
+    }
     return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
@@ -993,6 +1012,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   StudioTrash get trash => StudioTrash(draft, lists);
 
   Future<void> moveToTrash(StudioList list) async {
+    if(widget.compactNavigation && lists.length<2){notify('احتفظ بقائمة نشطة واحدة');return;}
     final confirmed = await studioDialog<bool>(
       builder: (dialog) => _StudioDialog(
         title: const Text('نقل القائمة إلى المحذوفات؟'),

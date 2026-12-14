@@ -15,139 +15,258 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-List<List<RecordData>> rolls(int n)=>List.generate(6,(g)=>List.generate(n,(i)=><String,dynamic>{'name':'تلميذ $g $i','code':'$i'}));
-RecordData previous(){
-  final data=<String,dynamic>{
-    'id':'m0','title':'الرياضيات','g':0,'name':2,'code':1,'h':1,
-    'widths':[1,2,4,2],'count':4,'capacity':3,
-    'heads':[for(final (i,k) in ['ت','القيد','الاسم','الدرجة'].indexed){'x':i,'y':0,'span':1,'rs':1,'label':k,'dir':0}],
-    'values':{'0':{'3':'٩١'},'3':{'3':'٨٠'}},'style':{'theme':0},'status':'live'
+List<List<RecordData>> rolls(int n) => List.generate(
+    6,
+    (g) => List.generate(
+        n, (i) => <String, dynamic>{'name': 'تلميذ $g $i', 'code': '$i'}));
+RecordData previous() {
+  final data = <String, dynamic>{
+    'id': 'm0',
+    'title': 'الرياضيات',
+    'g': 0,
+    'name': 2,
+    'code': 1,
+    'h': 1,
+    'widths': [1, 2, 4, 2],
+    'count': 4,
+    'capacity': 3,
+    'heads': [
+      for (final (i, k) in ['ت', 'القيد', 'الاسم', 'الدرجة'].indexed)
+        {'x': i, 'y': 0, 'span': 1, 'rs': 1, 'label': k, 'dir': 0}
+    ],
+    'values': {
+      '0': {'3': '٩١'},
+      '3': {'3': '٨٠'}
+    },
+    'style': {'theme': 0},
+    'status': 'live'
   };
-  return {'version':18,'school':{'name':'مدرستي','director':'حسن'},'active':'m0',
-    'advisors':List.filled(6,''),'roster':[for(final r in rolls(4))[for(final p in r){'n':p['name'],'no':p['code']}]],
-    'seating':{'cols':1,'picks':[[0,3],null,null,null,null,null]},
-    'lists':[data,{...data,'id':'m1','ownRoster':[{'n':'علي','no':'٤'}]},{...data,'id':'m2','status':'trash'}]
+  return {
+    'version': 18,
+    'school': {'name': 'مدرستي', 'director': 'حسن'},
+    'active': 'm0',
+    'advisors': List.filled(6, ''),
+    'roster': [
+      for (final r in rolls(4))
+        [
+          for (final p in r) {'n': p['name'], 'no': p['code']}
+        ]
+    ],
+    'seating': {
+      'cols': 1,
+      'picks': [
+        [0, 3],
+        null,
+        null,
+        null,
+        null,
+        null
+      ]
+    },
+    'lists': [
+      data,
+      {
+        ...data,
+        'id': 'm1',
+        'ownRoster': [
+          {'n': 'علي', 'no': '٤'}
+        ]
+      },
+      {...data, 'id': 'm2', 'status': 'trash'}
+    ]
   };
 }
 
-void main(){
+void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  test('single lane, quotas and sector overrides survive restart',(){
-    final p=SeatingPlan(rolls(17),{'cols':1,'sheetSize':8});
-    p.setPage(p.pages.first,count:6,sector:35);
-    final copy=SeatingPlan(rolls(17),p.toJson());
-    expect(copy.cols,1);
-    expect(copy.pages.map((e)=>e.count),[6,8,3]);
-    expect(copy.pages.first.sector,35);
-    expect(copy.gridRows,8);
-    expect(copy.pages.expand((p)=>p.columns(1).single).map((d)=>d.single!.number),List.generate(17,(i)=>i+1));
+  test('single lane, quotas and sector overrides survive restart', () {
+    final p = SeatingPlan(rolls(17), {'cols': 1, 'sheetSize': 8});
+    p.setPage(p.pages.first, count: 6, sector: 35);
+    final copy = SeatingPlan(rolls(17), p.toJson());
+    expect(copy.cols, 1);
+    expect(copy.pages.map((e) => e.count), [6, 8, 3]);
+    expect(copy.pages.first.sector, 35);
+    expect(copy.gridRows, 8);
+    expect(
+        copy.pages
+            .expand((p) => p.columns(1).single)
+            .map((d) => d.single!.number),
+        List.generate(17, (i) => i + 1));
   });
-  test('alternating numbering starts in the right lane and reverses both places',(){
-    for(final cols in [1,2,3,4]){
-      for(final per in [1,2]){
-        final plan=SeatingPlan(rolls(20),{'cols':cols,'per':per,'mode':'mix','picks':['all','all','all'],'sheetSize':24});
-        expect(plan.vacant,0);
-        final order=<Seat>[];
-        for(final page in plan.pages){
-          for(final (i,lane) in page.columns(cols).indexed){
-            final col=lane.expand((d)=>d).whereType<Seat>().toList();
-            order.addAll(i.isEven?col:col.reversed);
+  test(
+      'alternating numbering starts in the right lane and reverses both places',
+      () {
+    for (final cols in [1, 2, 3, 4]) {
+      for (final per in [1, 2]) {
+        final plan = SeatingPlan(rolls(20), {
+          'cols': cols,
+          'per': per,
+          'mode': 'mix',
+          'picks': ['all', 'all', 'all'],
+          'sheetSize': 24
+        });
+        expect(plan.vacant, 0);
+        final order = <Seat>[];
+        for (final page in plan.pages) {
+          for (final (i, lane) in page.columns(cols).indexed) {
+            final col = lane.expand((d) => d).whereType<Seat>().toList();
+            order.addAll(i.isEven ? col : col.reversed);
           }
         }
-        expect(order.map((s)=>s.number),List.generate(60,(i)=>i+1));
-        for(int i=1;i<order.length;i++){expect(order[i].grade,isNot(order[i-1].grade));}
+        expect(order.map((s) => s.number), List.generate(60, (i) => i + 1));
+        for (int i = 1; i < order.length; i++) {
+          expect(order[i].grade, isNot(order[i - 1].grade));
+        }
       }
     }
   });
-  test('no silent vacancies or missing names in mixed and separate rooms',(){
-    final p=SeatingPlan(rolls(8),{'mode':'mix','picks':['all',[1,2]]});
-    expect(p.pages,isEmpty);expect(p.error,isNotNull);
-    p.allow=true;p.build();
-    expect(p.vacant,5);
-    expect(p.pages.expand((e)=>e.desks).expand((d)=>d).whereType<Seat>().length,10);
-    p.mixed=false;p.build();
-    expect(p.pages.map((e)=>e.group),['class0','class1']);
+  test('no silent vacancies or missing names in mixed and separate rooms', () {
+    final p = SeatingPlan(rolls(8), {
+      'mode': 'mix',
+      'picks': [
+        'all',
+        [1, 2]
+      ]
+    });
+    expect(p.pages, isEmpty);
+    expect(p.error, isNotNull);
+    p.allow = true;
+    p.build();
+    expect(p.vacant, 5);
+    expect(
+        p.pages
+            .expand((e) => e.desks)
+            .expand((d) => d)
+            .whereType<Seat>()
+            .length,
+        10);
+    p.mixed = false;
+    p.build();
+    expect(p.pages.map((e) => e.group), ['class0', 'class1']);
   });
-  test('native PDF paints a one-column plan in either orientation',()async{
-    for(final mode in ['portrait','landscape']){
-      final plan=SeatingPlan(rolls(8),{'cols':1,'per':2,'orientation':mode,'sheetSize':6});
-      final bytes=await makeSeatingPdf(plan.landscape,plan.pages.length,(i,c,s)=>SeatingPainter(plan,plan.pages[i],{'principal':'علي'}).paint(c,s));
-      expect(ascii.decode(bytes.take(4).toList()),'%PDF');
-      expect(bytes.length,greaterThan(10000));
+  test('native PDF paints a one-column plan in either orientation', () async {
+    for (final mode in ['portrait', 'landscape']) {
+      final plan = SeatingPlan(
+          rolls(8), {'cols': 1, 'per': 2, 'orientation': mode, 'sheetSize': 6});
+      final bytes = await makeSeatingPdf(
+          plan.landscape,
+          plan.pages.length,
+          (i, c, s) => SeatingPainter(plan, plan.pages[i], {'principal': 'علي'})
+              .paint(c, s));
+      expect(ascii.decode(bytes.take(4).toList()), '%PDF');
+      expect(bytes.length, greaterThan(10000));
     }
   });
-  test('17.3 import preserves isolated rolls and names stay with marks when reordered',(){
-    final draft=nativeDraft(previous());
-    final lists=(draft['lists'] as List).cast<RecordData>().map(StudioList.new).toList();
-    final active=lists.first;
-    expect(active.style,'style-01');
-    expect(active.pages('A4','portrait'),hasLength(2));
-    expect(active.pages('A4','portrait').last.value(3,3),'٨٠');
-    final r=registerFor(draft,lists,grades[0]);
-    applyRegister(draft,lists,grades.first,[r[1],r[2],r[3],r[0]],[1,2,3,0]);
-    expect(active.cellValue(3,3),'٩١');
-    expect(active.cellValue(3,2),'تلميذ 0 0');
-    expect(lists.last.cellValue(0,2),'علي');
-    expect(draft['seating']['picks'][0],[3,2]);
-    final restored=decodeBackup(encodeBackup(draft));
-    expect(restored['trash'],hasLength(1));
-    expect(restored['examFile']['principal'],'حسن');
+  test(
+      '17.3 import preserves isolated rolls and names stay with marks when reordered',
+      () {
+    final draft = nativeDraft(previous());
+    final lists = (draft['lists'] as List)
+        .cast<RecordData>()
+        .map(StudioList.new)
+        .toList();
+    final active = lists.first;
+    expect(active.style, 'style-01');
+    expect(active.pages('A4', 'portrait'), hasLength(2));
+    expect(active.pages('A4', 'portrait').last.value(3, 3), '٨٠');
+    final r = registerFor(draft, lists, grades[0]);
+    applyRegister(
+        draft, lists, grades.first, [r[1], r[2], r[3], r[0]], [1, 2, 3, 0]);
+    expect(active.cellValue(3, 3), '٩١');
+    expect(active.cellValue(3, 2), 'تلميذ 0 0');
+    expect(lists.last.cellValue(0, 2), 'علي');
+    expect(draft['seating']['picks'][0], [3, 2]);
+    final restored = decodeBackup(encodeBackup(draft));
+    expect(restored['trash'], hasLength(1));
+    expect(restored['examFile']['principal'], 'حسن');
   });
-  test('SQLite upgrade preserves the old table, serializes writes and separates schools',()async{
+  test(
+      'SQLite upgrade preserves the old table, serializes writes and separates schools',
+      () async {
     sqfliteFfiInit();
-    final db=await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-    try{
-      await db.execute('CREATE TABLE compact_studio(school TEXT,part INTEGER,data BLOB)');
-      final packed=Uint8List.fromList(gzip.encode(utf8.encode(jsonEncode({'s':previous(),'v':[]}))));
-      await db.insert('compact_studio',{'school':'a','part':0,'data':packed});
-      final store=NativeStore(db,'a');
+    final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    try {
+      await db.execute(
+          'CREATE TABLE compact_studio(school TEXT,part INTEGER,data BLOB)');
+      final packed = Uint8List.fromList(
+          gzip.encode(utf8.encode(jsonEncode({'s': previous(), 'v': []}))));
+      await db
+          .insert('compact_studio', {'school': 'a', 'part': 0, 'data': packed});
+      final store = NativeStore(db, 'a');
       await store.open();
-      final converted=(await store.migrateCompact())!;
-      await Future.wait([store.write({...converted,'order':1}),store.write({...converted,'order':2})]);
-      expect((await store.read())!['order'],2);
-      expect((await store.revisions()).length,3);
-      expect(await NativeStore(db,'b').read(),isNull);
-      expect((await db.query('compact_studio')).first['data'],packed);
-    }finally{await db.close();}
+      final converted = (await store.migrateCompact())!;
+      await Future.wait([
+        store.write({...converted, 'order': 1}),
+        store.write({...converted, 'order': 2})
+      ]);
+      expect((await store.read())!['order'], 2);
+      expect((await store.revisions()).length, 3);
+      expect(await NativeStore(db, 'b').read(), isNull);
+      expect((await db.query('compact_studio')).first['data'], packed);
+    } finally {
+      await db.close();
+    }
   });
-  testWidgets('compact native tabs are lazy, navigation does not write a draft and 1200 students stay scrollable',(tester)async{
-    tester.view.devicePixelRatio=1;
+  testWidgets(
+      'compact native tabs are lazy, navigation does not write a draft and 1200 students stay scrollable',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final logo=(await tester.runAsync(()async{
+    final logo = (await tester.runAsync(() async {
       await PaperDesignCatalog.load();
-      final r=ui.PictureRecorder();
-      ui.Canvas(r).drawColor(Colors.white,ui.BlendMode.src);
-      final pic=r.endRecording();
-      final image=await pic.toImage(16,16);
-      pic.dispose();return image;
+      final r = ui.PictureRecorder();
+      ui.Canvas(r).drawColor(Colors.white, ui.BlendMode.src);
+      final pic = r.endRecording();
+      final image = await pic.toImage(16, 16);
+      pic.dispose();
+      return image;
     }))!;
     addTearDown(logo.dispose);
-    final templates=(jsonDecode(File('assets/templates.json').readAsStringSync()) as List).cast<RecordData>().map(Template.new).toList();
-    final draft=makeApprovedStudioDraft(templates:templates,values:defaults(),edits:{},rosters:{},hasSavedDraft:false)..['pupils']=rolls(200);
-    int saves=0;
-    await tester.pumpWidget(MaterialApp(builder:(_,child)=>Directionality(textDirection:TextDirection.rtl,child:child!),home:ApprovedStudio(
-      draft:draft,logo:logo,compactNavigation:true,onSave:(value)async{saves++;})));
-    for(final width in [320.0,390.0,1024.0]){
-      tester.view.physicalSize=Size(width,820);
+    final templates =
+        (jsonDecode(File('assets/templates.json').readAsStringSync()) as List)
+            .cast<RecordData>()
+            .map(Template.new)
+            .toList();
+    final draft = makeApprovedStudioDraft(
+        templates: templates,
+        values: defaults(),
+        edits: {},
+        rosters: {},
+        hasSavedDraft: false)
+      ..['pupils'] = rolls(200);
+    int saves = 0;
+    await tester.pumpWidget(MaterialApp(
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: ApprovedStudio(
+            draft: draft,
+            logo: logo,
+            compactNavigation: true,
+            onSave: (value) async {
+              saves++;
+            })));
+    for (final width in [320.0, 390.0, 1024.0]) {
+      tester.view.physicalSize = Size(width, 820);
       await tester.pumpAndSettle();
-      for(final tab in [1,2,3,4,0]){
+      for (final tab in [1, 2, 3, 4, 0]) {
         await tester.tap(find.byKey(ValueKey('nav-$tab')));
         await tester.pumpAndSettle();
-        expect(tester.takeException(),isNull);
-        if(tab==4){
-          expect(find.text('خارطة الجلوس'),findsOneWidget);
-          expect(find.textContaining('تلميذ 4 ' ).evaluate().length,lessThan(30));
+        expect(tester.takeException(), isNull);
+        if (tab == 4) {
+          expect(find.text('خارطة الجلوس'), findsOneWidget);
+          expect(
+              find.textContaining('تلميذ 4 ').evaluate().length, lessThan(30));
           await tester.tap(find.text('خارطة الجلوس'));
           await tester.pumpAndSettle();
           await tester.tap(find.text('عمود واحد'));
           await tester.pumpAndSettle();
-          expect(draft['seating']['cols'],1);
+          expect(draft['seating']['cols'], 1);
           await tester.pageBack();
           await tester.pumpAndSettle();
         }
       }
     }
-    expect(saves,3);
+    expect(saves, 3);
   });
 }

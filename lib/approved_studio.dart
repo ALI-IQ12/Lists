@@ -139,10 +139,14 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   bool showTools = false;
   final compare = <String>{};
   final _pageCache = <StudioList, List<PaperPage>>{};
-  late final Future<void> _catalog = PaperDesignCatalog.load();
+  final _designCache = <(StudioList,String),PaperPreviewPainter>{};
+  Future<void> get _catalog => PaperDesignCatalog.load();
+  int _switchRequest=0;
+  bool _savingFailed=false;
   int get gradeIndex => math.max(0, grades.indexOf(grade));
   List<RecordData> get pupils => registerFor(draft, lists, grade);
   Future<void> switchTab(int next) async {
+    final request=++_switchRequest;
     if (next == 2 || next == 3) {
       try {
         await _catalog;
@@ -151,7 +155,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         return;
       }
     }
-    if (!mounted) return;
+    if (!mounted || request!=_switchRequest) return;
     setState(() {
       tab = next;
       showTools = false;
@@ -200,6 +204,11 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void initState() {
     super.initState();
+    if(widget.compactNavigation){
+      WidgetsBinding.instance.addPostFrameCallback((_){
+        if(mounted) _catalog.catchError((Object _){});
+      });
+    }
     draft = widget.compactNavigation
         ? widget.draft
         : jsonDecode(jsonEncode(widget.draft)) as Map<String, dynamic>;
@@ -223,9 +232,11 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   List<StudioList> get visibleLists => studioListsForGrade(lists, grade)
       .where((list) => list.isPrimary == generalOnly)
       .toList();
-  StudioList? get current =>
-      visibleLists.where((list) => list.id == selected).firstOrNull ??
-      visibleLists.firstOrNull;
+  StudioList? get current {
+    final options=visibleLists;
+    return options.where((list)=>list.id==selected).firstOrNull ?? options.firstOrNull ??
+      (widget.compactNavigation?lists.where((l)=>l.grade==grade).firstOrNull:null);
+  }
   String get size => draft['size'] == 'A3' ? 'A3' : 'A4';
   String get orientation =>
       draft['orientation'] == 'landscape' ? 'landscape' : 'portrait';
@@ -252,14 +263,17 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   }
 
   Future<bool> change(VoidCallback update) async {
+    _designCache.clear();
     _pageCache.clear();
     setState(update);
     if (current case final list?) rememberedLists[scope] = list.id;
     try {
       await saveDraft();
+      _savingFailed=false;
       return true;
     } catch (_) {
-      if (mounted) notify('تعذّر حفظ التغييرات على الجهاز');
+      _savingFailed=true;
+      if (mounted) notify('تعذّر حفظ التغييرات على الجهاز. احفظ نسخة احتياطية قبل الخروج.');
       return false;
     }
   }

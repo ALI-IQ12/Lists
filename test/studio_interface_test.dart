@@ -1,9 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:exam_lists/approved_studio.dart';
 import 'package:exam_lists/main.dart';
 import 'package:exam_lists/paper_designs.dart';
-import 'package:exam_lists/studio_interface.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -25,6 +25,15 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final database = <String, String>{};
+    final saves=<Map>[];
+    Future<Map> lastSaved(int expected)async{
+      for(int i=0;i<150&&saves.length<expected;i++){
+        await tester.runAsync(()=>Future<void>.delayed(const Duration(milliseconds:20)));
+        await tester.pump(const Duration(milliseconds:25));
+      }
+      expect(saves.length,greaterThanOrEqualTo(expected));
+      return saves.last;
+    }
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'getDatabasesPath':
@@ -49,6 +58,16 @@ void main() {
               for (final entry in database.entries) [entry.key, entry.value]
             ],
           };
+        case 'batch':
+          final operations=(call.arguments as Map)['operations'] as List;
+          final buffer=BytesBuilder(copy:false);
+          for(final op in operations){
+            if((op['sql'] as String).toUpperCase().startsWith('INSERT')){
+              buffer.add((op['arguments'] as List).whereType<Uint8List>().single);
+            }
+          }
+          if(buffer.length>0)saves.add(jsonDecode(utf8.decode(gzip.decode(buffer.takeBytes()))) as Map);
+          return null;
         case 'insert':
           final args = (call.arguments as Map)['arguments'] as List? ?? [];
           if (args.length == 2) database[args[0] as String] = args[1] as String;
@@ -68,15 +87,16 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(ApprovedStudio), findsOneWidget);
-    expect(find.text('قائمة الرياضيات'), findsOneWidget);
+    expect(find.text('مساحة العمل'), findsOneWidget);
+    expect(find.text('الرياضيات'), findsWidgets);
 
     await tester.tap(find.text('التصاميم'));
     await tester.pumpAndSettle();
-    expect(find.byType(PaperDesignGallery), findsOneWidget);
+    expect(find.text('معرض التصاميم'), findsOneWidget);
     for (final width in [390.0, 320.0]) {
       tester.view.physicalSize = Size(width, 890);
       await tester.pumpAndSettle();
-      final tabs = ['الأنماط', 'الأساليب', 'الترويسة']
+      final tabs = ['الكل','الأصلية','المبتكرة']
           .map((label) => tester.getCenter(find.text(label)))
           .toList();
       expect(tabs.map((at) => at.dy).toSet(), hasLength(1));
@@ -85,12 +105,16 @@ void main() {
     }
     tester.view.physicalSize = const Size(390, 890);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الترويسة'));
+    await tester.tap(find.text('المنحنية'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('موجة المحيط'));
     await tester.tap(find.text('موجة المحيط'));
     await tester.pumpAndSettle();
     expect(find.textContaining('موجة المحيط'), findsOneWidget);
 
+    expect(find.text('تكبير المعاينة'), findsOneWidget);
+    await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('ملف الامتحان'));
     await tester.pumpAndSettle();
     expect(find.text('بيانات المدرسة'), findsOneWidget);
@@ -106,7 +130,7 @@ void main() {
             .first);
     await tester.tap(apply);
     await tester.pumpAndSettle();
-    final saved = jsonDecode(database['approved-studio/default']!) as Map;
+    final saved = await lastSaved(2);
     expect((saved['examFile'] as Map)['school'], 'مدرسة النخيل');
     expect(
         (saved['lists'] as List)
@@ -114,6 +138,8 @@ void main() {
         hasLength(1));
 
     await tester.tap(find.text('المحرّر'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();
     expect(find.text('تحرير القائمة'), findsOneWidget);
     await tester.tap(find.text('الأعمدة'));
@@ -139,7 +165,7 @@ void main() {
     await tester.tap(find.text('حفظ التعديلات'));
     await tester.pumpAndSettle();
     expect(find.text('تحرير القائمة'), findsNothing);
-    final updated = jsonDecode(database['approved-studio/default']!) as Map;
+    final updated = await lastSaved(3);
     final edited = (updated['lists'] as List)
         .firstWhere((item) => item['id'] == 'github-fifth-math');
     final columns = edited['customColumns'] as List;
@@ -150,10 +176,12 @@ void main() {
 
     await tester.tap(find.text('القوائم'));
     await tester.pumpAndSettle();
-    expect(find.text('القائمة الحالية · ٢٩ صفًا'), findsOneWidget);
-    await tester.tap(find.byTooltip('فتح العلوم'));
+    expect(find.text('مكتبة القوائم'), findsOneWidget);
+    await tester.ensureVisible(find.text('العلوم'));
+    await tester.tap(find.text('العلوم'));
     await tester.pumpAndSettle();
-    expect(find.text('قائمة العلوم'), findsOneWidget);
+    expect(find.text('العلوم'), findsOneWidget);
+    expect(find.text('تحميل'),findsOneWidget);
 
     await tester.tap(find.text('إضافة قائمة'));
     await tester.pumpAndSettle();
@@ -170,7 +198,7 @@ void main() {
     await tester.enterText(third, 'النتيجة النهائية');
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
-    final after = jsonDecode(database['approved-studio/default']!) as Map;
+    final after = await lastSaved(4);
     final copy = (after['lists'] as List)
         .singleWhere((item) => item['title'] == 'تجربة الأعمدة');
     expect(copy['students'], hasLength(17));

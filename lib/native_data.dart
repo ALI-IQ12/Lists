@@ -127,13 +127,14 @@ RecordData nativeDraft(RecordData state) {
           'nameSize': 'cellFont',
           'headSize': 'headingFont',
           'titleSize': 'headerFont',
-          'logo': 'logoSize'
+
         }.entries)
           if (style[e.key] != null) e.value: style[e.key].toString(),
+        if(style['logo'] is num)'logoSize':((style['logo'] as num)*25.4/96).toString(),
         if (items['logo']?['hidden'] == true) 'show-logo': 'off',
         for (final e in items.entries)
           if (e.value['x'] != null || e.value['y'] != null)
-            'pos|${e.key}': '${e.value['x'] ?? 0},${e.value['y'] ?? 0}',
+            'pos|${e.key=='area'?'director':e.key=='director'?'principal':e.key}': '${(e.value['x'] ?? 0)/794},${(e.value['y'] ?? 0)/1123}',
       },
       'stats': style['stats'] != 2,
       'header': items['bism']?['hidden'] != true ||
@@ -143,6 +144,7 @@ RecordData nativeDraft(RecordData state) {
       'metadata': items['grade']?['hidden'] != true ||
           items['subject']?['hidden'] != true,
       'layout': style,
+      'labels': l['labels'],
       'merges': l['merges'],
       'heights': l['heights'],
     };
@@ -230,15 +232,16 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
   };
   final picks = draft['seating']?['picks'];
   if (picks is List && g < picks.length && picks[g] is List) {
-    picks[g] = [
+    picks[g] = <int>[
       for (final i in picks[g])
-        if (indices.containsKey(i)) indices[i]
+        if (indices.containsKey(i)) indices[i]!
     ];
   }
   for (final item in studioListsForGrade(lists, grade)) {
-    if (item.data['detached'] == true ||
-        item.requestedPages != null ||
-        item.data['locked'] == true) continue;
+    if (item.data['detached'] == true)continue;
+    if(item.requestedPages!=null||item.data['locked']==true){
+      item.data['detached']=true;continue;
+    }
     final rows = item.rows;
     final next = <RecordData>[];
     for (final (i, person) in pupils.indexed) {
