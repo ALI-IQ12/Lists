@@ -2,7 +2,7 @@ name: Compact studio Android verification
 on:
   push:
     branches: [codex/compact-studio-seating]
-    paths: ['.github/workflows/compact-apk.yml', 'lib/**', 'assets/studio/**', 'pubspec.yaml']
+    paths: ['.github/workflows/compact-apk.yml', 'lib/**', 'assets/studio/**', 'pubspec.yaml', 'tool/prepare*.py', 'tool/prepare_android.sh']
 permissions:
   contents: read
 env:

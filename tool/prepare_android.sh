@@ -23,3 +23,6 @@ PY
 chmod +x android/gradlew
 
 cp -R tool/icons/* android/app/src/main/res/
+
+flutter pub get
+python3 tool/prepare_webview.py
