@@ -26,15 +26,17 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     final database = <String, String>{};
-    final saves=<Map>[];
-    Future<Map> lastSaved(int expected)async{
-      for(int i=0;i<150&&saves.length<expected;i++){
-        await tester.runAsync(()=>Future<void>.delayed(const Duration(milliseconds:20)));
-        await tester.pump(const Duration(milliseconds:25));
+    final saves = <Map>[];
+    Future<Map> lastSaved(int expected) async {
+      for (int i = 0; i < 150 && saves.length < expected; i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 25));
       }
-      expect(saves.length,greaterThanOrEqualTo(expected));
+      expect(saves.length, greaterThanOrEqualTo(expected));
       return saves.last;
     }
+
     messenger.setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
         case 'getDatabasesPath':
@@ -60,14 +62,17 @@ void main() {
             ],
           };
         case 'batch':
-          final operations=(call.arguments as Map)['operations'] as List;
-          final buffer=BytesBuilder(copy:false);
-          for(final op in operations){
-            if((op['sql'] as String).toUpperCase().startsWith('INSERT')){
-              buffer.add((op['arguments'] as List).whereType<Uint8List>().single);
+          final operations = (call.arguments as Map)['operations'] as List;
+          final buffer = BytesBuilder(copy: false);
+          for (final op in operations) {
+            if ((op['sql'] as String).toUpperCase().startsWith('INSERT')) {
+              buffer
+                  .add((op['arguments'] as List).whereType<Uint8List>().single);
             }
           }
-          if(buffer.length>0)saves.add(jsonDecode(utf8.decode(gzip.decode(buffer.takeBytes()))) as Map);
+          if (buffer.length > 0)
+            saves.add(jsonDecode(utf8.decode(gzip.decode(buffer.takeBytes())))
+                as Map);
           return null;
         case 'insert':
           final args = (call.arguments as Map)['arguments'] as List? ?? [];
@@ -97,7 +102,7 @@ void main() {
     for (final width in [390.0, 320.0]) {
       tester.view.physicalSize = Size(width, 890);
       await tester.pumpAndSettle();
-      final tabs = ['الكل','الأصلية','المبتكرة']
+      final tabs = ['الكل', 'الأصلية', 'المبتكرة']
           .map((label) => tester.getCenter(find.text(label)))
           .toList();
       expect(tabs.map((at) => at.dy).toSet(), hasLength(1));
@@ -108,15 +113,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('المنحنية'));
     await tester.pumpAndSettle();
-    final compare=find.byKey(const ValueKey('compare-style-21'));
+    final compare = find.byKey(const ValueKey('compare-style-21'));
     await tester.ensureVisible(compare);
     await tester.pumpAndSettle();
     await tester.tap(compare);
     await tester.pumpAndSettle();
     expect(find.textContaining('موجة المحيط'), findsOneWidget);
 
-    expect(find.descendant(of:compare,matching:find.byIcon(Icons.check_circle)),findsOneWidget);
-    await tester.drag(find.byKey(const PageStorageKey('gallery-2')),const Offset(0,760));
+    expect(
+        find.descendant(of: compare, matching: find.byIcon(Icons.check_circle)),
+        findsOneWidget);
+    await tester.drag(
+        find.byKey(const PageStorageKey('gallery-2')), const Offset(0, 760));
     await tester.pumpAndSettle();
     expect(find.text('تكبير المعاينة'), findsOneWidget);
     await tester.tap(find.text('الرئيسية'));
@@ -144,8 +152,6 @@ void main() {
         hasLength(1));
 
     await tester.tap(find.text('المحرّر'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();
@@ -189,8 +195,14 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('العلوم'));
     await tester.pumpAndSettle();
+    final editor = find.byKey(const PageStorageKey('page-2'));
+    expect(editor, findsOneWidget);
+    final editorScroll = find.descendant(
+        of: editor, matching: find.byType(Scrollable)).first;
+    tester.state<ScrollableState>(editorScroll).position.jumpTo(0);
+    await tester.pumpAndSettle();
     expect(find.text('العلوم'), findsOneWidget);
-    expect(find.text('تحميل'),findsOneWidget);
+    expect(find.text('تحميل'), findsOneWidget);
 
     await tester.tap(find.text('إضافة قائمة'));
     await tester.pumpAndSettle();
