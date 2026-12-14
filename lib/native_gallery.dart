@@ -13,7 +13,7 @@ extension _NativeGallery on _ApprovedStudioState {
         0,
         original.pages,
         original.names,
-        rowsOnSheet: original.rowsOnSheet);
+        rowsOnSheet: original.rowsOnSheet,formatting:original.formatting);
   }
 
   Widget galleryPage() {

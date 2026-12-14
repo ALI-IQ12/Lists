@@ -1,3 +1,4 @@
+import 'dart:typed_data' show BytesBuilder;
 import 'dart:convert';
 import 'dart:io';
 
@@ -90,7 +91,7 @@ void main() {
     expect(find.text('مساحة العمل'), findsOneWidget);
     expect(find.text('الرياضيات'), findsWidgets);
 
-    await tester.tap(find.text('التصاميم'));
+    await tester.tap(find.byKey(const ValueKey('nav-3')));
     await tester.pumpAndSettle();
     expect(find.text('معرض التصاميم'), findsOneWidget);
     for (final width in [390.0, 320.0]) {

@@ -147,7 +147,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   List<RecordData> get pupils => registerFor(draft, lists, grade);
   Future<void> switchTab(int next) async {
     final request=++_switchRequest;
-    if (next == 2 || next == 3) {
+    if ((next == 2 || next == 3) && PaperDesignCatalog.all.isEmpty) {
       try {
         await _catalog;
       } catch (_) {

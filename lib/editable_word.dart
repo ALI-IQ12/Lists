@@ -267,9 +267,9 @@ class _WordFile {
     }
 
     void cell(int col, String value, PaperTone? tone,
-        {Cell? heading, bool continued = false}) {
+        {Cell? heading, bool continued = false,int bodySpan=1,int bodyRows=1}) {
       final header = heading != null;
-      final span = heading?.span ?? 1;
+      final span = heading?.span ?? bodySpan;
       final width = grid[col] - grid[col + span];
       final fill = (header ? headingColor : rowColor) ??
           (tone != null && tone.fill.a > 0 ? _rgb(tone.fill) : background);
@@ -282,7 +282,7 @@ class _WordFile {
           : layout.rowHeight;
       body.write('<w:tc><w:tcPr><w:tcW w:w="$width" w:type="dxa"/>');
       if (span > 1) body.write('<w:gridSpan w:val="$span"/>');
-      if (header && heading.rs > 1)
+      if ((header && heading.rs > 1) || bodyRows>1)
         body.write('<w:vMerge w:val="${continued ? 'continue' : 'restart'}"/>');
       body.write(_shading(fill));
       if (vertical && !stacked)
@@ -358,9 +358,12 @@ class _WordFile {
       body.write('</w:tr>');
     }
     for (int r = page.start; r < page.end; r++) {
-      row(layout.rowHeight);
+      row(layout.rowRect(r,0).height);
       for (int c = t.cols - 1; c >= 0; c--) {
-        cell(c, page.value(r, c), design?.row(r - page.start, roles[c]));
+        final block=layout.merges[(r,c)];
+        if(block!=null && c!=block.c)continue;
+        final continuation=block!=null && block.r!=r;
+        cell(c,continuation?'':page.value(r,c),design?.row(r-page.start,roles[c]),continued:continuation,bodySpan:block?.width??1,bodyRows:block?.height??1);
       }
       body.write('</w:tr>');
     }

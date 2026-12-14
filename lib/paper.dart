@@ -89,6 +89,8 @@ class PaperLayout {
   final PaperPage page;
   final Size size;
   late final List<double> xs, ys;
+  late final List<double> rowEdges;
+  final merges=<(int,int),({int r,int c,int width,int height})>{};
   late final double bodyTop, rowHeight, footerTop, pad, metadataTop;
   late final Map<String, Rect> elements;
   PaperLayout(this.page) : size = paperSize(page.v) {
@@ -170,6 +172,19 @@ class PaperLayout {
         (footerTop - 8 - bodyTop) *
             rowScale /
             math.max(1, page.rowsOnSheet ?? page.end - page.start));
+    final sizes=page.formatting?['heights'] as Map? ?? {};
+    final weightsY=[for(var r=page.start;r<page.end;r++)(sizes['$r'] as num? ?? 1).toDouble().clamp(.2,10.0)];
+    final scaleY=weightsY.length/math.max(.001,weightsY.fold<double>(0,(a,b)=>a+b));
+    rowEdges=[bodyTop];
+    for(final w in weightsY){rowEdges.add(rowEdges.last+rowHeight*w*scaleY);}
+    for(final m in (page.formatting?['merges'] as List? ?? const [])){
+      final r=m['r'] as int,c=m['x'] as int;
+      if(r<page.start || r>=page.end || c<1 || c>=page.t.cols)continue;
+      final width=(m['span'] as int).clamp(1,page.t.cols-c),height=(m['rs'] as int).clamp(1,page.end-r);
+      for(int y=r;y<r+height;y++){
+        for(int x=c;x<c+width;x++){merges[(y,x)]=(r:r,c:c,width:width,height:height);}
+      }
+    }
     final sw = (size.width - 2 * pad) / page.statistics.length;
     for (var i = 0; i < page.statistics.length; i++) {
       final id = i == page.statistics.length - 1 ? 'stat5' : 'stat$i';
@@ -198,17 +213,19 @@ class PaperLayout {
 
   Rect headerRect(Cell c) =>
       Rect.fromLTRB(xs[c.x + c.span], ys[c.y], xs[c.x], ys[c.y + c.rs]);
-  Rect rowRect(int r, int c) => Rect.fromLTRB(
-      xs[c + 1],
-      bodyTop + (r - page.start) * rowHeight,
-      xs[c],
-      bodyTop + (r - page.start + 1) * rowHeight);
-  (int, int)? hit(Offset p) {
-    if (p.dy < bodyTop || p.dy >= bodyTop + (page.end - page.start) * rowHeight)
-      return null;
-    final r = page.start + ((p.dy - bodyTop) / rowHeight).floor();
-    for (int c = 1; c < page.t.cols; c++) {
-      if (p.dx >= xs[c + 1] && p.dx <= xs[c]) return (r, c);
+  Rect rowRect(int r,int c){
+    final merged=merges[(r,c)];
+    final x=merged?.c??c,y=(merged?.r??r)-page.start;
+    return Rect.fromLTRB(xs[x+(merged?.width??1)],rowEdges[y],xs[x],rowEdges[y+(merged?.height??1)]);
+  }
+  (int,int)? hit(Offset p){
+    if(p.dy<bodyTop || p.dy>=rowEdges.last)return null;
+    final r=page.start+rowEdges.indexWhere((edge)=>edge>p.dy)-1;
+    for(int c=1;c<page.t.cols;c++){
+      if (p.dx>=xs[c+1] && p.dx<=xs[c]){
+        final block=merges[(r,c)];
+        return block==null?(r,c):(block.r,block.c);
+      }
     }
     return null;
   }
@@ -348,8 +365,13 @@ class PaperPainter extends CustomPainter {
     fill(canvas, Offset.zero & s,
         _paperColor(v, 'backgroundColor') ?? design?.paper ?? Colors.white);
     if (v['show-ornaments'] != 'off') {
-      design?.paintUpper(canvas, s, layout.metadataTop - 2);
-      design?.paintLower(canvas, s, s.height - layout.footerTop + 8);
+      final style=page.formatting?['layout'];
+      PaperDesign? section(String side){
+        if(design?.id!=page.formatting?['paperStyle'] || style?[side] is! int)return design;
+        return PaperDesignCatalog.find('style-${((style[side] as int)+1).toString().padLeft(2,'0')}')??design;
+      }
+      section('top')?.paintUpper(canvas,s,layout.metadataTop-2);
+      section('bottom')?.paintLower(canvas,s,s.height-layout.footerTop+8);
     }
     if (frame.a > 0 && v['show-frame'] != 'off') {
       canvas.drawRect(
@@ -491,14 +513,22 @@ class PaperPainter extends CustomPainter {
           color: customInk ?? tone?.ink ?? foreground);
     }
     final customRow = _paperColor(v, 'rowColor');
+    Color? cellColor(dynamic value){
+      if(value is! String || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(value))return null;
+      return Color(0xff000000 | int.parse(value.substring(1),radix:16));
+    }
     for (int i = page.start; i < page.end; i++) {
       final rowOnSheet = i - page.start;
       for (int j = 0; j < page.t.cols; j++) {
+        final merged=layout.merges[(i,j)];
+        if(merged!=null && (i!=merged.r || j!=merged.c))continue;
+        final format=page.cellStyle(i,j);
+        final bg=cellColor(format['bg'])??(rowOnSheet.isOdd?customRow:null);
         final rect = layout.rowRect(i, j);
         final role = roles[j];
         final tone = design?.row(rowOnSheet, role);
         if (tone != null) {
-          fill(canvas, rect, customRow ?? tone.fill);
+          fill(canvas, rect, bg ?? tone.fill);
           final rule = Paint()
             ..color = showGrid
                 ? customBorder ?? visible(tone.rule, grid)
@@ -528,24 +558,25 @@ class PaperPainter extends CustomPainter {
                 Paint()..color = design.indexFill);
           }
         } else {
-          if (customRow != null) {
-            fill(canvas, rect, customRow);
+          if (bg != null) {
+            fill(canvas, rect, bg);
           } else if (active('colorRows') && rowOnSheet.isOdd)
             fill(canvas, rect, shade(strength * .48));
           ruleRect(rect, border);
         }
-        final valueInk = customInk ??
+        final valueInk = cellColor(format['fg']) ?? customInk ??
             (j == 0 && design != null
                 ? visible(design.indexInk, tone?.ink ?? foreground)
                 : tone?.ink ?? foreground);
         text(canvas, page.value(i, j), rect.deflate(1),
-            font: cf,
-            bold: v['bodyBold'] == 'on',
+            font:(format['size'] as num?)?.toDouble()??cf,
+            bold:(format['bold'] as bool?)??v['bodyBold']=='on',
+            vertical:format['dir']==1,
             align: j == 0
                 ? TextAlign.center
-                : switch (v['bodyAlign']) {
+                : switch (format['align']??v['bodyAlign']) {
                     'right' => TextAlign.right,
-                    'end' => TextAlign.left,
+                    'left'||'end' => TextAlign.left,
                     _ => TextAlign.center
                   },
             color: valueInk);

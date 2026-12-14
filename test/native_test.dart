@@ -253,6 +253,8 @@ void main() {
         await tester.tap(find.byKey(ValueKey('nav-$tab')));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        if(tab==3)expect(find.text('معرض التصاميم'),findsOneWidget);
+        if(tab==2)expect(find.text('تخصيص الورقة'),findsOneWidget);
         if (tab == 4) {
           expect(find.text('خارطة الجلوس'), findsOneWidget);
           expect(

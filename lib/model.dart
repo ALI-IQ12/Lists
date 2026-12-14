@@ -283,9 +283,17 @@ class PaperPage {
   final int start, end, index, pages;
   final List<String> names;
   final int? repeatEvery, rowsOnSheet;
+  final Map<String,dynamic>? formatting;
+  Map cellStyle(int r,int c){
+    final style=formatting?['layout'];
+    if(style==null)return const {};
+    final column=style['col']?['$c'],line=style['row']?['$r'],cell=style['cells']?['${r}_$c'];
+    if(column==null && line==null && cell==null)return const {};
+    return {...?(column as Map?),...?(line as Map?),...?(cell as Map?)};
+  }
   PaperPage(this.t, this.v, this.edits, this.blank, this.start, this.end,
       this.index, this.pages, this.names,
-      {this.repeatEvery, this.rowsOnSheet});
+      {this.repeatEvery, this.rowsOnSheet,this.formatting});
   bool get showPageNumber => pages > 1 && repeatEvery == null;
   String field(String k) => blank &&
           (['section', 'date', 'teacher', 'names'].contains(k) ||

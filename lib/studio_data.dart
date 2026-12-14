@@ -632,7 +632,7 @@ class StudioList {
               index,
               count,
               const [],
-              repeatEvery: rowsPerSheet));
+              repeatEvery: rowsPerSheet,formatting:data));
     }
     final density = switch (text('density')) {
       'compact' => 1.22,
@@ -658,13 +658,11 @@ class StudioList {
                 math.min((i + 1) * capacity, rows.length),
                 i,
                 (rows.length / capacity).ceil(), const []));
-    return sheets.length == 1
-        ? sheets
-        : [
+    return [
             for (final page in sheets)
               PaperPage(page.t, page.v, page.edits, page.blank, page.start,
                   page.end, page.index, page.pages, page.names,
-                  rowsOnSheet: capacity)
+                  rowsOnSheet: sheets.length==1?null:capacity,formatting:data)
           ];
   }
 }
