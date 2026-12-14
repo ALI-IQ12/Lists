@@ -579,7 +579,7 @@ extension _NativeShell on _ApprovedStudioState {
   }
 
   Widget listRow(StudioList l, {bool library = false, int? drag}) {
-    final selected = !library && l.id == this.selected;
+    final selected = l.id == this.selected;
     return box(
         Row(children: [
           if (drag != null)
@@ -604,6 +604,8 @@ extension _NativeShell on _ApprovedStudioState {
             Icon(Icons.push_pin_outlined, size: 16, color: foreground),
           if (l.data['locked'] == true)
             Icon(Icons.lock_outline, size: 16, color: foreground),
+          if (library && selected)
+            Icon(Icons.check_circle_rounded, color: night ? _orange : _green, size: 18),
           if (library)
             IconButton(
                 onPressed: () => listOptions(l),
@@ -905,24 +907,23 @@ extension _NativeShell on _ApprovedStudioState {
                                     }))
                         ]),
                     actions: [
-                      for (final item in [
-                        ('settings', 'الهوامش'),
-                        ('preview', 'معاينة'),
-                        ('download', 'تحميل'),
-                        ('print', 'طباعة')
+                      Row(children:[
+                        for (final item in [
+                          ('settings', 'الهوامش'),
+                          ('preview', 'معاينة'),
+                          ('download', 'تحميل'),
+                          ('print', 'طباعة')
+                        ])
+                          Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),
+                            child:action(item.$2, item.$1=='settings' ? editMargins
+                              : chosen.isEmpty ? null : ()=>Navigator.pop(ctx,item.$1),
+                              background: item.$1=='print' ? _dark : item.$1=='download' ? _accent : null)))
                       ])
-                        TextButton(
-                            onPressed: item.$1 == 'settings'
-                                ? editMargins
-                                : chosen.isEmpty
-                                    ? null
-                                    : () => Navigator.pop(ctx, item.$1),
-                            child: Text(item.$2))
                     ])));
     if (!mounted || command == null) return;
     final targets = group.where(chosen.contains).toList();
     if (targets.isEmpty) return;
-    await _catalog;
+    if (PaperDesignCatalog.all.isEmpty) await _catalog;
     if (!mounted) return;
     if (command == 'print') {
       await printLists(targets, copies: copies);

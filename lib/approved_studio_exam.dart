@@ -29,7 +29,9 @@ extension ApprovedStudioExamFile on _ApprovedStudioState {
           {});
     final answer =
         await Navigator.of(context).push<_ExamResult>(MaterialPageRoute(
-            builder: (_) => Theme(data:_approvedTheme,child:_ExamFileScreen(
+            builder: (_) => Theme(
+                data: _approvedTheme,
+                child: _ExamFileScreen(
                   grade: grade,
                   lists: lists,
                   current: list?.id,

@@ -240,172 +240,231 @@ void main() {
       await db.close();
     }
   });
-  test('batch copies repeat every complete subject and recover the general roster', () {
-    final state=previous();
-    final first=state['lists'][0] as RecordData;
-    first['copies']=2;
-    first['title']='التربية الإسلامية';
-    state['lists']=[first,
-      {...first,'id':'arabic','title':'اللغة العربية','copies':1},
-      {...first,'id':'general','general':true,'title':'النتائج العامة','count':1,
-        'capacity':1,'ownRoster':[],'copies':1}];
-    final draft=nativeDraft(state);
-    final lists=(draft['lists'] as List).cast<RecordData>().map(StudioList.new).toList();
-    repairGeneralLists(draft,lists);
-    final pages=studioPrintPages(lists,'A4','portrait',const PaperMargins(),copies:2);
-    expect(pages.map((p)=>p.v['subject']),[
-      ...List.filled(4,'التربية الإسلامية'),...List.filled(4,'اللغة العربية'),
-      'النتائج العامة','النتائج العامة']);
-    expect(pages.last.end,4);
-    for(var i=0;i<4;i++) {
-      expect(pages.last.value(i,2),ar('تلميذ 0 $i'));
-      expect(pages.last.value(i,1),ar(i));
+  test(
+      'batch copies repeat every complete subject and recover the general roster',
+      () {
+    final state = previous();
+    final first = state['lists'][0] as RecordData;
+    first['copies'] = 2;
+    first['title'] = 'التربية الإسلامية';
+    state['lists'] = [
+      first,
+      {...first, 'id': 'arabic', 'title': 'اللغة العربية', 'copies': 1},
+      {
+        ...first,
+        'id': 'general',
+        'general': true,
+        'title': 'النتائج العامة',
+        'count': 1,
+        'capacity': 1,
+        'ownRoster': [],
+        'copies': 1
+      }
+    ];
+    final draft = nativeDraft(state);
+    final lists = (draft['lists'] as List)
+        .cast<RecordData>()
+        .map(StudioList.new)
+        .toList();
+    repairGeneralLists(draft, lists);
+    final pages = studioPrintPages(
+        lists, 'A4', 'portrait', const PaperMargins(),
+        copies: 2);
+    expect(pages.map((p) => p.v['subject']), [
+      ...List.filled(4, 'التربية الإسلامية'),
+      ...List.filled(4, 'اللغة العربية'),
+      'النتائج العامة',
+      'النتائج العامة'
+    ]);
+    expect(pages.last.end, 4);
+    for (var i = 0; i < 4; i++) {
+      expect(pages.last.value(i, 2), ar('تلميذ 0 $i'));
+      expect(pages.last.value(i, 1), ar(i));
     }
-    expect(pages.last.value(0,3),'٩١');
-    expect(lists.map((l)=>l.copies),[2,1,1]);
-    expect(identical(pages[0],pages[2]),isTrue);
-    expect(identical(pages[4],pages[6]),isTrue);
+    expect(pages.last.value(0, 3), '٩١');
+    expect(lists.map((l) => l.copies), [2, 1, 1]);
+    expect(identical(pages[0], pages[2]), isTrue);
+    expect(identical(pages[4], pages[6]), isTrue);
     // Preserve independent names and never fill from a different class.
-    lists.last.data['detached']=true;
-    lists.last.rows.first['name']='سارة';
-    repairGeneralLists(draft,lists);
-    expect(lists.last.rows.first['name'],'سارة');
+    lists.last.data['detached'] = true;
+    lists.last.rows.first['name'] = 'سارة';
+    repairGeneralLists(draft, lists);
+    expect(lists.last.rows.first['name'], 'سارة');
   });
-  test('all six genuine general templates include the register without an extra blank sheet', () {
-    final templates=(jsonDecode(File('assets/templates.json').readAsStringSync()) as List)
-        .cast<RecordData>().map(Template.new).toList();
-    final draft=makeApprovedStudioDraft(templates:templates,values:defaults(),edits:{},
-        rosters:{},hasSavedDraft:false);
+  test(
+      'all six genuine general templates include the register without an extra blank sheet',
+      () {
+    final templates =
+        (jsonDecode(File('assets/templates.json').readAsStringSync()) as List)
+            .cast<RecordData>()
+            .map(Template.new)
+            .toList();
+    final draft = makeApprovedStudioDraft(
+        templates: templates,
+        values: defaults(),
+        edits: {},
+        rosters: {},
+        hasSavedDraft: false);
     migrateStudioPrintSettings(draft);
-    final lists=(draft['lists'] as List).cast<RecordData>().map(StudioList.new).toList();
-    final rosters=rolls(9);
-    draft['pupils']=rosters;
-    repairGeneralLists(draft,lists);
-    for(final (i,grade) in grades.indexed) {
-      final group=studioListsForGrade(lists,grade);
-      final general=group.singleWhere((l)=>l.isPrimary);
-      group.first.data['printCopies']=2;
-      final batch=studioPrintPages(group,'A4','portrait',const PaperMargins(),copies:2);
-      final results=batch.where((p)=>p.v['subject']==general.title);
-      expect(results,hasLength(2),reason:grade);
-      for(final page in results) {
-        for(final (row,person) in rosters[i].indexed) {
-          expect(page.value(row,page.t.nameCol),ar(person['name']));
+    final lists = (draft['lists'] as List)
+        .cast<RecordData>()
+        .map(StudioList.new)
+        .toList();
+    final rosters = rolls(9);
+    draft['pupils'] = rosters;
+    repairGeneralLists(draft, lists);
+    for (final (i, grade) in grades.indexed) {
+      final group = studioListsForGrade(lists, grade);
+      final general = group.singleWhere((l) => l.isPrimary);
+      group.first.data['printCopies'] = 2;
+      final batch = studioPrintPages(
+          group, 'A4', 'portrait', const PaperMargins(),
+          copies: 2);
+      final results = batch.where((p) => p.v['subject'] == general.title);
+      expect(results, hasLength(2), reason: grade);
+      for (final page in results) {
+        for (final (row, person) in rosters[i].indexed) {
+          expect(page.value(row, page.t.nameCol), ar(person['name']));
         }
       }
     }
   });
 
-  test('paired desks are horizontal, numbered in snake order and move with their pupils',(){
-    for(final orientation in ['portrait','landscape']) {
-      for(final cols in [1,2,3,4]) {
-        final plan=SeatingPlan(rolls(19),{'per':2,'cols':cols,'orientation':orientation,'sheetSize':13});
-        final page=plan.pages.first;
-        final cards=SeatingPainter(plan,page,{}).cards().toList();
-        expect(cards,hasLength(13));
-        for(final c in cards) {
-          expect(c.slot,c.person!.index);
-          if(c.slot.isOdd) {
-            final partner=cards.singleWhere((other)=>other.slot==c.slot-1);
-            expect(c.rect.top,partner.rect.top);
-            expect(c.rect.overlaps(partner.rect),isFalse);
-            expect(c.desk,partner.desk);
+  test(
+      'paired desks are horizontal, numbered in snake order and move with their pupils',
+      () {
+    for (final orientation in ['portrait', 'landscape']) {
+      for (final cols in [1, 2, 3, 4]) {
+        final plan = SeatingPlan(rolls(19), {
+          'per': 2,
+          'cols': cols,
+          'orientation': orientation,
+          'sheetSize': 13
+        });
+        final page = plan.pages.first;
+        final cards = SeatingPainter(plan, page, {}).cards().toList();
+        expect(cards, hasLength(13));
+        for (final c in cards) {
+          expect(c.slot, c.person!.index);
+          if (c.slot.isOdd) {
+            final partner =
+                cards.singleWhere((other) => other.slot == c.slot - 1);
+            expect(c.rect.top, partner.rect.top);
+            expect(c.rect.overlaps(partner.rect), isFalse);
+            expect(c.desk, partner.desk);
           }
         }
-        plan.swap(page,0,12);
-        final restored=SeatingPlan(rolls(19),jsonDecode(jsonEncode(plan.toJson())));
-        final seats=restored.pages.first.desks.expand((d)=>d).whereType<Seat>();
-        expect(seats.first.index,12);
-        expect(seats.last.index,0);
-        expect(seats.map((s)=>s.number),List.generate(13,(i)=>i+1));
-        expect(restored.pages.last.desks.first.first!.index,13);
+        plan.swap(page, 0, 12);
+        final restored =
+            SeatingPlan(rolls(19), jsonDecode(jsonEncode(plan.toJson())));
+        final seats =
+            restored.pages.first.desks.expand((d) => d).whereType<Seat>();
+        expect(seats.first.index, 12);
+        expect(seats.last.index, 0);
+        expect(seats.map((s) => s.number), List.generate(13, (i) => i + 1));
+        expect(restored.pages.last.desks.first.first!.index, 13);
         restored.resetOrder(restored.pages.first);
-        expect(restored.pages.first.desks.first.first!.index,0);
+        expect(restored.pages.first.desks.first.first!.index, 0);
       }
     }
-    final plan=SeatingPlan(rolls(3),{'per':2,'allow':true});
-    plan.swap(plan.pages.first,0,3);
-    expect(plan.pages.first.desks.first.first,isNull);
-    expect(plan.pages.first.desks.last.last!.number,3);
-    plan.selected[0]=<int>{0,1};
+    final plan = SeatingPlan(rolls(3), {'per': 2, 'allow': true});
+    plan.swap(plan.pages.first, 0, 3);
+    expect(plan.pages.first.desks.first.first, isNull);
+    expect(plan.pages.first.desks.last.last!.number, 3);
+    plan.selected[0] = <int>{0, 1};
     plan.build();
-    expect(plan.hasOrder(plan.pages.first),isFalse);
+    expect(plan.hasOrder(plan.pages.first), isFalse);
   });
 
-  testWidgets('mobile preview, batch selection, gallery, six grades and long-press seat exchange',(tester) async {
-    tester.view.devicePixelRatio=1;
-    tester.view.physicalSize=const Size(360,766);
+  testWidgets(
+      'mobile preview, batch selection, gallery, six grades and long-press seat exchange',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 766);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final logo=(await tester.runAsync(() async {
+    final logo = (await tester.runAsync(() async {
       await PaperDesignCatalog.load();
-      final recorder=ui.PictureRecorder();
-      ui.Canvas(recorder).drawColor(Colors.white,ui.BlendMode.src);
-      final picture=recorder.endRecording();
-      final image=await picture.toImage(10,10);
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(Colors.white, ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(10, 10);
       picture.dispose();
       return image;
     }))!;
     addTearDown(logo.dispose);
-    final data=nativeDraft(previous());
-    data['lists'][1]['title']='العلوم';
-    data['seating']={'per':2,'cols':1};
+    final data = nativeDraft(previous());
+    data['lists'][1]['title'] = 'العلوم';
+    data['seating'] = {'per': 2, 'cols': 1};
     RecordData? saved;
     await tester.pumpWidget(MaterialApp(
-      builder:(_,child)=>Directionality(textDirection:TextDirection.rtl,child:child!),
-      home:ApprovedStudio(draft:data,logo:logo,compactNavigation:true,
-        onSave:(v)async{saved=v;})));
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: ApprovedStudio(
+            draft: data,
+            logo: logo,
+            compactNavigation: true,
+            onSave: (v) async {
+              saved = v;
+            })));
     await tester.pumpAndSettle();
-    Finder key(String id)=>find.byKey(ValueKey(id));
+    Finder key(String id) => find.byKey(ValueKey(id));
     Future<void> tap(Finder f) async {
       await tester.ensureVisible(f);
       await tester.pumpAndSettle();
       await tester.tap(f);
       await tester.pumpAndSettle();
-      expect(tester.takeException(),isNull);
+      expect(tester.takeException(), isNull);
     }
+
     expect(tester.getTopLeft(key('home-preview-m0')).dy,
-      greaterThan(tester.getBottomLeft(key('open-grade')).dy));
+        greaterThan(tester.getBottomLeft(key('open-grade')).dy));
     await tap(key('home-list'));
     await tap(find.text('العلوم'));
-    expect(key('home-preview-m1'),findsOneWidget);
+    expect(key('home-preview-m1'), findsOneWidget);
     await tap(key('nav-1'));
     await tap(find.text('مركز الطباعة'));
     await tap(find.text('جميع القوائم'));
     await tap(key('batch-copies-2'));
-    expect(find.text('٢ نسخة'),findsNWidgets(2));
+    expect(find.text('٢ نسخة'), findsNWidgets(2));
     await tap(find.text('معاينة'));
-    expect(tester.widget<FullPaperPreview>(find.byType(FullPaperPreview)).pages,hasLength(8));
+    await tester.pumpAndSettle();
+    expect(find.byType(FullPaperPreview),findsOneWidget);
+    expect(tester.widget<FullPaperPreview>(find.byType(FullPaperPreview)).pages,
+        hasLength(8));
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tap(key('nav-3'));
-    expect(find.byType(RawImage),findsWidgets);
-    await tester.drag(find.byType(CustomScrollView).first,const Offset(0,-540));
+    expect(find.byType(RawImage), findsWidgets);
+    await tester.drag(
+        find.byType(CustomScrollView).first, const Offset(0, -540));
     await tester.pumpAndSettle();
     await tap(key('nav-4'));
     await tap(find.text('خارطة الجلوس'));
-    final centers=[for(var g=0;g<6;g++)tester.getCenter(key('seating-grade-$g'))];
-    for(var i=0;i<3;i++) {
-      expect(centers[i].dx,centers[i+3].dx);
-      expect(centers[i].dy,centers.first.dy);
-      expect(centers[i+3].dy,centers.last.dy);
+    final centers = [
+      for (var g = 0; g < 6; g++) tester.getCenter(key('seating-grade-$g'))
+    ];
+    for (var i = 0; i < 3; i++) {
+      expect(centers[i].dx, centers[i + 3].dx);
+      expect(centers[i].dy, centers.first.dy);
+      expect(centers[i + 3].dy, centers.last.dy);
     }
-    expect(centers.first.dx,greaterThan(centers[2].dx));
+    expect(centers.first.dx, greaterThan(centers[2].dx));
     await tap(find.byTooltip('تكبير'));
-    final from=tester.getCenter(key('seat-0'));
-    final to=tester.getCenter(key('seat-1'));
-    expect(from.dy,to.dy);
-    expect(from.dx,greaterThan(to.dx));
-    final gesture=await tester.startGesture(from);
-    await tester.pump(const Duration(milliseconds:650));
+    final from = tester.getCenter(key('seat-0'));
+    final to = tester.getCenter(key('seat-1'));
+    expect(from.dy, to.dy);
+    expect(from.dx, greaterThan(to.dx));
+    final gesture = await tester.startGesture(from);
+    await tester.pump(const Duration(milliseconds: 650));
     await gesture.moveTo(to);
     await tester.pump();
     await gesture.up();
     await tester.pumpAndSettle();
-    expect(tester.takeException(),isNull);
-    final restored=SeatingPlan(rolls(4),saved!['seating']);
-    expect(restored.pages.first.desks.first.first!.index,1);
-    expect(restored.pages.first.desks.first.last!.index,0);
+    expect(tester.takeException(), isNull);
+    final restored = SeatingPlan(rolls(4), saved!['seating']);
+    expect(restored.pages.first.desks.first.first!.index, 1);
+    expect(restored.pages.first.desks.first.last!.index, 0);
   });
 
   testWidgets(
@@ -594,7 +653,8 @@ void main() {
     await tap(find.byKey(const ValueKey('page-count-2')));
     await tap(find.text('نسختان'));
     // Revisit the toolbar after scrolling through the expanded print panel.
-    final vertical = find.descendant(of: scroll, matching: find.byType(Scrollable)).first;
+    final vertical =
+        find.descendant(of: scroll, matching: find.byType(Scrollable)).first;
     tester.state<ScrollableState>(vertical).position.jumpTo(0);
     await tester.pumpAndSettle();
     await tap(find.text('الطباعة والهوامش'));

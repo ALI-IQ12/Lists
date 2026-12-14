@@ -200,3 +200,4 @@ jobs:
           path: build/installer/Qawaemi-v${{ steps.version.outputs.version }}-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
+# Confirm mobile interactions and batch previews on the current sources

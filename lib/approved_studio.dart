@@ -67,7 +67,7 @@ Widget _studioButton(
       ? _accent
       : darkSurface && fill == null
           ? Colors.white24
-          : fill ?? _line;
+          : dark ? const Color(0xff416064) : fill ?? _line;
   final glyph = active ? Icons.check_circle_rounded : icon;
   final label = Row(mainAxisSize: MainAxisSize.min, children: [
     if (glyph != null) ...[

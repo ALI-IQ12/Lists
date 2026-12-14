@@ -38,6 +38,7 @@ extension _NativeGallery on _ApprovedStudioState {
             norm(d.name).contains(norm(designQuery)))
         .toList();
     final width = MediaQuery.sizeOf(context).width;
+    final original = pagesFor(l).first;
     final selected = compare.map((id) => designPage(l, id)).toList();
     return CustomScrollView(key: PageStorageKey('gallery-$category'), slivers: [
       SliverPadding(
@@ -112,7 +113,6 @@ extension _NativeGallery on _ApprovedStudioState {
               itemBuilder: (_, i) {
                 final design = shown[i];
                 final active = compare.contains(design.id);
-                final original = pagesFor(l).first;
                 final key = (original, design.id);
                 return box(
                     Column(children: [

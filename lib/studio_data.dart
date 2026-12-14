@@ -632,7 +632,8 @@ class StudioList {
               index,
               count,
               const [],
-              repeatEvery: rowsPerSheet,formatting:data));
+              repeatEvery: rowsPerSheet,
+              formatting: data));
     }
     final density = switch (text('density')) {
       'compact' => 1.22,
@@ -661,11 +662,11 @@ class StudioList {
                 i,
                 (rows.length / capacity).ceil(), const []));
     return [
-            for (final page in sheets)
-              PaperPage(page.t, page.v, page.edits, page.blank, page.start,
-                  page.end, page.index, page.pages, page.names,
-                  rowsOnSheet: sheets.length==1?null:capacity,formatting:data)
-          ];
+      for (final page in sheets)
+        PaperPage(page.t, page.v, page.edits, page.blank, page.start, page.end,
+            page.index, page.pages, page.names,
+            rowsOnSheet: sheets.length == 1 ? null : capacity, formatting: data)
+    ];
   }
 }
 
@@ -674,11 +675,12 @@ List<StudioList> studioListsForGrade(
     lists.where((list) => list.grade == grade).toList();
 
 List<PaperPage> studioPrintPages(Iterable<StudioList> lists, String size,
-        String orientation, PaperMargins margins, {int? copies}) =>
+        String orientation, PaperMargins margins,
+        {int? copies}) =>
     [
       for (final list in lists)
-        ..._repeatSheets(
-            list.pages(size, orientation, margins: margins), copies == null ? list.copies : studioCopyCount(copies)),
+        ..._repeatSheets(list.pages(size, orientation, margins: margins),
+            copies == null ? list.copies : studioCopyCount(copies)),
     ];
 
 Iterable<PaperPage> _repeatSheets(List<PaperPage> pages, int copies) sync* {
