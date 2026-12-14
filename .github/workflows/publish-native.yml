@@ -84,6 +84,9 @@ jobs:
           if [[ ! -w /dev/kvm ]]; then
             sudo chown "$USER" /dev/kvm
           fi
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
           echo no | avdmanager create avd --name smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_5
       - name: Verify an in-place upgrade and navigate all five tabs in Android 15
@@ -91,7 +94,7 @@ jobs:
         run: |
           set -euo pipefail
           "$ANDROID_HOME/emulator/emulator" -avd smoke -no-audio -no-window -no-boot-anim -no-snapshot -gpu swiftshader_indirect -cores 2 -memory 3000 >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          trap 'adb emu kill || true' EXIT
+          trap 'tail -n 20 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
           timeout 160 adb wait-for-device
           for n in {1..90}; do
             if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
