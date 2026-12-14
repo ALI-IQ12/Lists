@@ -182,10 +182,33 @@ jobs:
           test "$(sha256sum "$RUNNER_TEMP"/tab*.png | cut -d" " -f1 | sort -u | wc -l)" = 5
           adb shell input tap 110 1570
           sleep 3
-          adb shell input tap 180 378
+          adb shell input tap 180 432
           sleep 3
           check_focus
           capture_screen seating
+          cat > "$RUNNER_TEMP/Seat.java" <<'JAVA'
+          import javax.imageio.ImageIO;
+          import java.io.File;
+          class Seat {
+            public static void main(String[] args) throws Exception {
+              var im = ImageIO.read(new File(args[0]));
+              int x = Integer.parseInt(args[1]);
+              int center=-1, longest=0, len=0;
+              for(int y=560;y<1120;y++){
+                int color = im.getRGB(x,y) & 0xffffff;
+                if (color==0x142e33) {
+                  if (++len>longest) { longest=len;center=y-len/2; }
+                } else len=0;
+              }
+              if(longest < 28) throw new Exception("Could not locate column button");
+              System.out.println(center);
+            }
+          }
+          JAVA
+          y=$(java "$RUNNER_TEMP/Seat.java" "$RUNNER_TEMP/seating.png" 257)
+          echo "Column buttons at $y"
+          adb shell input tap 658 "$y"
+          sleep 3
           adb shell uiautomator dump /sdcard/window.xml || true
           adb exec-out cat /sdcard/window.xml > "$RUNNER_TEMP/window.xml" || true
           python3 - <<'PY'
@@ -202,6 +225,9 @@ jobs:
           PY
           sleep 2
           capture_screen onecolumn
+          newy=$(java "$RUNNER_TEMP/Seat.java" "$RUNNER_TEMP/onecolumn.png" 604)
+          echo "One column selected at $newy"
+          test "$newy" -ge "$((y - 20))" && test "$newy" -le "$((y + 20))"
           adb logcat -d --pid="$pid" > "$RUNNER_TEMP/app.log"
           if grep -E 'Unhandled Exception|FATAL EXCEPTION|ANR in com.school.exam_lists' "$RUNNER_TEMP/app.log"; then exit 1; fi
           echo 'ANDROID_UPGRADE_OK'
