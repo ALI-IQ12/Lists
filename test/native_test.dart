@@ -291,4 +291,96 @@ void main() {
     }
     expect(saves, 3);
   });
+  test('permanent deletion clears this list across local undos only in its school',() async {
+    sqfliteFfiInit();
+    final db=await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    final school=NativeStore(db,'west'),other=NativeStore(db,'east');
+    try {
+      await school.open();
+      final state=nativeDraft(previous());
+      final id=state['trash'][0]['list']['id'] as String;
+      await school.write(state);
+      await other.write(state);
+      await school.write({...state,'selected':id,'lists':[...state['lists'],state['trash'][0]['list']],'trash':[]});
+      await school.write({...state,'trash':[]},purgeId:id);
+      final revisions=await school.revisions();
+      expect(revisions,hasLength(3));
+      for(final rev in revisions){
+        final old=(await school.read(rev))!;
+        expect(old['trash'],isEmpty);
+        expect(old['selected'],isNot(id));
+        expect((old['lists'] as List).map((l)=>l['id']),isNot(contains(id)));
+        expect(old['pupils'],state['pupils']);
+      }
+      expect((await other.read())!['trash'],state['trash']);
+    }finally{await db.close();}
+  });
+
+  testWidgets('inline home choice, floating menus, print settings and confirmation of permanent deletion', (tester) async{
+    tester.view.devicePixelRatio=1;
+    tester.view.physicalSize=const Size(360,766);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    final logo=(await tester.runAsync(()async{
+      await PaperDesignCatalog.load();
+      final recorder=ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(Colors.white,ui.BlendMode.src);
+      final picture=recorder.endRecording();
+      final logo=await picture.toImage(10,10);
+      picture.dispose();
+      return logo;
+    }))!;
+    addTearDown(logo.dispose);
+    final templates=(jsonDecode(File('assets/templates.json').readAsStringSync()) as List).cast<RecordData>().map(Template.new).toList();
+    final data=makeApprovedStudioDraft(templates:templates,values:defaults(),edits:{},rosters:{},hasSavedDraft:false);
+    data['trash']=[{'list':<String,dynamic>{...data['lists'][0],'id':'discard-me','title':'قائمة مؤقتة'},'index':0}];
+    RecordData? saved;
+    await tester.pumpWidget(MaterialApp(
+      builder:(_,child)=>Directionality(textDirection:TextDirection.rtl,child:child!),
+      home:ApprovedStudio(draft:data,logo:logo,compactNavigation:true,onSave:(v)async{saved=v;})));
+    await tester.pumpAndSettle();
+    Future<void> tap(Finder button)async{
+      expect(button,findsOneWidget);
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(),isNull);
+    }
+    expect(find.text('فتح قوائم الصف'),findsOneWidget);
+    await tap(find.byKey(const ValueKey('home-grades')));
+    expect(find.byType(BottomSheet),findsNothing);
+    await tap(find.byKey(const ValueKey('home-grade-5')));
+    expect(find.text('الصف السادس الابتدائي'),findsOneWidget);
+    expect(find.text('الرياضيات'),findsOneWidget);
+    expect(saved,isNull);
+    await tap(find.text('فتح قوائم الصف'));
+    expect(find.text('مكتبة القوائم'),findsOneWidget);
+    await tap(find.text('كل القوائم'));
+    expect(find.byType(BottomSheet),findsNothing);
+    await tap(find.text('المحذوفات'));
+    expect(find.text('استعادة'),findsOneWidget);
+    await tap(find.text('حذف نهائي'));
+    await tap(find.text('إلغاء'));
+    expect(data['trash'],hasLength(1));
+    await tap(find.text('حذف نهائي'));
+    await tap(find.byKey(const ValueKey('confirm-discard')));
+    expect(saved!['trash'],isEmpty);
+    expect(data['trash'],isEmpty);
+    await tap(find.byKey(const ValueKey('nav-2')));
+    final scroll=find.byKey(const PageStorageKey('page-2'));
+    await tester.drag(scroll,const Offset(0,-146));
+    await tester.pumpAndSettle();
+    await tap(find.text('الطباعة والهوامش'));
+    expect(find.text('أوراق متتابعة'),findsOneWidget);
+    await tap(find.byKey(const ValueKey('page-count-2')));
+    await tap(find.text('نسختان'));
+    await tap(find.text('الطباعة والهوامش'));
+    await tap(find.text('الطباعة والهوامش'));
+    expect(find.text('أوراق متتابعة'),findsOneWidget);
+    expect(find.byType(ErrorWidget),findsNothing);
+    final list=(saved!['lists'] as List).firstWhere((l)=>l['id']==saved!['selected']);
+    expect(list['pages'],2);
+    expect(list['printCopies'],2);
+  });
 }

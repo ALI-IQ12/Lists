@@ -245,9 +245,9 @@ class _WorkspaceState extends State<_Workspace> {
         await _native.write(draft);
         if (_revision == rev) _draft = draft;
       },
-      onPurge: (draft,id) async {
+      onPurge: (draft, id) async {
         final rev = _revision;
-        await _native.write(draft, purgeId:id);
+        await _native.write(draft, purgeId: id);
         if (_revision == rev) _draft = draft;
       },
       onBackup: _backup,

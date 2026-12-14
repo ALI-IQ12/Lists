@@ -156,13 +156,16 @@ class SeatingPlan {
         // quota ends with a single named card, never a placeholder.
         for (final person in part) {
           if (per == 1) {
-            if (allow && mixed && desks.isNotEmpty &&
+            if (allow &&
+                mixed &&
+                desks.isNotEmpty &&
                 desks.last.first?.grade == person.grade) {
               desks.add([null]);
               vacant++;
             }
             desks.add([person]);
-          } else if (desks.isNotEmpty && desks.last.length == 1 &&
+          } else if (desks.isNotEmpty &&
+              desks.last.length == 1 &&
               (!allow || !mixed || desks.last.first!.grade != person.grade)) {
             desks.last.add(person);
           } else {

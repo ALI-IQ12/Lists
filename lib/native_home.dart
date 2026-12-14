@@ -87,7 +87,7 @@ extension _NativeHome on _ApprovedStudioState {
             child:const Icon(Icons.school_outlined,color:_orange,size:24)),
           const SizedBox(width:11),Expanded(child:label('اختر الصف الدراسي',size:15)),
           CircleAvatar(radius:17,backgroundColor:_mint,child:AnimatedRotation(
-            turns:homeExpanded?.5:0,duration:const Duration(milliseconds:170),
+            turns:homeExpanded ? 0.5 : 0,duration:const Duration(milliseconds:170),
             child:const Icon(Icons.expand_more,color:_green,size:21)))
         ]))),
     if(homeExpanded)for(final (i,g) in grades.indexed)
@@ -122,7 +122,7 @@ extension _NativeHome on _ApprovedStudioState {
             colors:[night?Color.lerp(surface,_schoolInk[i],.32)!:_schoolTints[i],surface],
             begin:const Alignment(-.92,.24),end:const Alignment(.7,-.2))),
           child:LayoutBuilder(builder:(_,bounds){
-            final width=math.min(142.0,bounds.maxWidth*(narrow?.35:.38));
+            final width=math.min(142.0,bounds.maxWidth*(narrow ? 0.35 : 0.38));
             return Row(children:[
               Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                 FittedBox(fit:BoxFit.scaleDown,child:label('الصف $g الابتدائي',size:narrow?16:18,lines:1)),

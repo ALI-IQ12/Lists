@@ -259,24 +259,67 @@ extension ApprovedStudioForms on _ApprovedStudioState {
 
   Widget editableGrid(StudioList list, PaperPage page) {
     final columns = list.columns;
-    if(widget.compactNavigation){
-      final widths=[for(final col in columns)col['key']=='sequence'?45.0:col['key']=='name'?176.0:105.0];
-      final width=widths.fold<double>(0,(a,b)=>a+b);
-      final length=math.min(page.end,list.editableRowCount)-page.start;
-      Widget line(int? row)=>Row(children:[
-        for(final (i,w) in widths.indexed)SizedBox(width:w,height:44,child:Material(
-          color:row==null?_brand:row.isEven?Colors.white:_mint,
-          child:InkWell(onTap:row==null||i==0?null:()=>editCell(list,row,i),
-            child:Container(alignment:Alignment.center,padding:const EdgeInsets.symmetric(horizontal:4),
-              decoration:BoxDecoration(border:Border.all(color:_line,width:.4)),
-              child:Text(row==null?list.columnHeading(i):ar(list.cellValue(row,i)),maxLines:2,
-                overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
-                style:TextStyle(color:row==null?Colors.white:_ink,fontSize:12,fontWeight:row==null?FontWeight.bold:null))))))]);
-      return SingleChildScrollView(scrollDirection:Axis.horizontal,child:SizedBox(width:width,
-        height:44+math.min(415.0,44.0*length),child:Column(children:[
-        line(null),Expanded(child:ListView.builder(key:PageStorageKey('grid-${list.id}-${page.index}'),
-          primary:false,itemExtent:44,itemCount:length,itemBuilder:(_,i)=>line(page.start+i)))
-      ])));
+    if (widget.compactNavigation) {
+      final widths = [
+        for (final col in columns)
+          col['key'] == 'sequence'
+              ? 45.0
+              : col['key'] == 'name'
+                  ? 176.0
+                  : 105.0
+      ];
+      final width = widths.fold<double>(0, (a, b) => a + b);
+      final length = math.min(page.end, list.editableRowCount) - page.start;
+      Widget line(int? row) => Row(children: [
+            for (final (i, w) in widths.indexed)
+              SizedBox(
+                  width: w,
+                  height: 44,
+                  child: Material(
+                      color: row == null
+                          ? _brand
+                          : row.isEven
+                              ? Colors.white
+                              : _mint,
+                      child: InkWell(
+                          onTap: row == null || i == 0
+                              ? null
+                              : () => editCell(list, row, i),
+                          child: Container(
+                              alignment: Alignment.center,
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 4),
+                              decoration: BoxDecoration(
+                                  border: Border.all(color: _line, width: .4)),
+                              child: Text(
+                                  row == null
+                                      ? list.columnHeading(i)
+                                      : ar(list.cellValue(row, i)),
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      color: row == null ? Colors.white : _ink,
+                                      fontSize: 12,
+                                      fontWeight: row == null
+                                          ? FontWeight.bold
+                                          : null))))))
+          ]);
+      return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+              width: width,
+              height: 44 + math.min(415.0, 44.0 * length),
+              child: Column(children: [
+                line(null),
+                Expanded(
+                    child: ListView.builder(
+                        key: PageStorageKey('grid-${list.id}-${page.index}'),
+                        primary: false,
+                        itemExtent: 44,
+                        itemCount: length,
+                        itemBuilder: (_, i) => line(page.start + i)))
+              ])));
     }
     return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -677,7 +720,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                                         )),
                                   if (!creating)
                                     ExpansionTile(
-                                        key:const PageStorageKey('list-content'),
+                                        key: const PageStorageKey(
+                                            'list-content'),
                                         title: const Text('محتوى الورقة'),
                                         tilePadding: EdgeInsets.zero,
                                         children: [
@@ -889,7 +933,9 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   Future<void> manageLists() async {
     final items = visibleLists;
     final open = current;
-    final result = await _floatingPanel<(_ListCommand, StudioList?)>(context, (sheet) => Theme(
+    final result = await _floatingPanel<(_ListCommand, StudioList?)>(
+      context,
+      (sheet) => Theme(
           data: _approvedTheme,
           child: FractionallySizedBox(
             heightFactor: .79,
@@ -1006,7 +1052,10 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   StudioTrash get trash => StudioTrash(draft, lists);
 
   Future<void> moveToTrash(StudioList list) async {
-    if(widget.compactNavigation && lists.length<2){notify('احتفظ بقائمة نشطة واحدة');return;}
+    if (widget.compactNavigation && lists.length < 2) {
+      notify('احتفظ بقائمة نشطة واحدة');
+      return;
+    }
     final confirmed = await studioDialog<bool>(
       builder: (dialog) => _StudioDialog(
         title: const Text('نقل القائمة إلى المحذوفات؟'),
@@ -1045,31 +1094,43 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   }
 
   Future<void> discardList(String id) async {
-    final entry=trash.items.where((e)=>e.list.id==id).firstOrNull;
-    if(entry==null)return;
-    final item=entry.list;
-    final accepted=await studioDialog<bool>(builder:(ctx)=>_StudioDialog(
-      title:const Text('حذف نهائي للقائمة؟'),
-      content:Text('ستُحذف «${item.title}» للصف ${item.grade} ودرجاتها من المحذوفات وسجل التعديلات. لن تُحذف أسماء التلاميذ من سجل الصف. لا يمكن التراجع عن الحذف.'),
-      actions:[
-        TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
-        FilledButton(key:const ValueKey('confirm-discard'),onPressed:()=>Navigator.pop(ctx,true),
-          style:FilledButton.styleFrom(backgroundColor:const Color(0xffac3535)),
-          child:const Text('حذف نهائي'))
-      ]));
-    if(!mounted)return;
-    if(accepted!=true){await showTrash();return;}
+    final entry = trash.items.where((e) => e.list.id == id).firstOrNull;
+    if (entry == null) return;
+    final item = entry.list;
+    final accepted = await studioDialog<bool>(
+        builder: (ctx) => _StudioDialog(
+                title: const Text('حذف نهائي للقائمة؟'),
+                content: Text(
+                    'ستُحذف «${item.title}» للصف ${item.grade} ودرجاتها من المحذوفات وسجل التعديلات. لن تُحذف أسماء التلاميذ من سجل الصف. لا يمكن التراجع عن الحذف.'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('إلغاء')),
+                  FilledButton(
+                      key: const ValueKey('confirm-discard'),
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: const Color(0xffac3535)),
+                      child: const Text('حذف نهائي'))
+                ]));
+    if (!mounted) return;
+    if (accepted != true) {
+      await showTrash();
+      return;
+    }
     ScaffoldMessenger.of(context).clearSnackBars();
-    await runDocumentJob('جارٍ حذف القائمة','تعذّر الحذف. ما زالت القائمة في المحذوفات.',()async{
-      final data=snapshot();
-      if(!StudioTrash(data,lists).discard(id))return;
-      if(widget.onPurge!=null){
-        await widget.onPurge!(data,id);
-      }else{
+    await runDocumentJob(
+        'جارٍ حذف القائمة', 'تعذّر الحذف. ما زالت القائمة في المحذوفات.',
+        () async {
+      final data = snapshot();
+      if (!StudioTrash(data, lists).discard(id)) return;
+      if (widget.onPurge != null) {
+        await widget.onPurge!(data, id);
+      } else {
         await widget.onSave(data);
       }
-      if(!mounted)return;
-      updateView(()=>draft['trash']=data['trash']);
+      if (!mounted) return;
+      updateView(() => draft['trash'] = data['trash']);
       notify('حُذفت القائمة نهائيًا');
     });
   }
@@ -1077,7 +1138,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   Future<void> showTrash() async {
     final entries = trash.items.toList();
     final missing = trash.missingOriginals(widget.originalTemplates);
-    final result = await studioDialog<({String? id, bool originals, bool discard})>(
+    final result =
+        await studioDialog<({String? id, bool originals, bool discard})>(
       builder: (dialog) => _StudioDialog(
         title: const Text('المحذوفات'),
         content: Column(
@@ -1089,21 +1151,27 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                 Builder(builder: (_) {
                   final item = entry.list;
                   return _EditorCard(children: [
-                    Text(item.title, style:const TextStyle(fontWeight:FontWeight.w800)),
-                    Text('الصف ${item.grade}',style:const TextStyle(color:_muted,fontSize:12)),
-                    const SizedBox(height:8),
-                    Wrap(spacing:8,runSpacing:5,children:[
+                    Text(item.title,
+                        style: const TextStyle(fontWeight: FontWeight.w800)),
+                    Text('الصف ${item.grade}',
+                        style: const TextStyle(color: _muted, fontSize: 12)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 5, children: [
                       OutlinedButton.icon(
-                        onPressed:()=>Navigator.pop(dialog,(id:item.id,originals:false,discard:false)),
-                        icon:const Icon(Icons.restore,size:17),
-                        label:const Text('استعادة')),
+                          onPressed: () => Navigator.pop(dialog,
+                              (id: item.id, originals: false, discard: false)),
+                          icon: const Icon(Icons.restore, size: 17),
+                          label: const Text('استعادة')),
                       OutlinedButton.icon(
-                        key:ValueKey('discard-${item.id}'),
-                        style:OutlinedButton.styleFrom(foregroundColor:const Color(0xffac3535),
-                          side:const BorderSide(color:Color(0xffedc4c4))),
-                        onPressed:()=>Navigator.pop(dialog,(id:item.id,originals:false,discard:true)),
-                        icon:const Icon(Icons.delete_forever_outlined,size:18),
-                        label:const Text('حذف نهائي'))
+                          key: ValueKey('discard-${item.id}'),
+                          style: OutlinedButton.styleFrom(
+                              foregroundColor: const Color(0xffac3535),
+                              side: const BorderSide(color: Color(0xffedc4c4))),
+                          onPressed: () => Navigator.pop(dialog,
+                              (id: item.id, originals: false, discard: true)),
+                          icon: const Icon(Icons.delete_forever_outlined,
+                              size: 18),
+                          label: const Text('حذف نهائي'))
                     ]),
                   ]);
                 }),
@@ -1113,8 +1181,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                     'يمكن إرجاع القوالب الأصلية الناقصة بأعمدتها وصفوفها الفارغة.',
                     style: TextStyle(fontSize: 12)),
                 OutlinedButton(
-                  onPressed: () =>
-                      Navigator.pop(dialog, (id: null, originals: true, discard:false)),
+                  onPressed: () => Navigator.pop(
+                      dialog, (id: null, originals: true, discard: false)),
                   child: const Text('إرجاع القوالب الأصلية الناقصة'),
                 ),
               ],
@@ -1130,7 +1198,11 @@ extension ApprovedStudioForms on _ApprovedStudioState {
     if (result.originals) {
       await restoreOriginalTemplates(missing);
     } else if (result.id case final id?) {
-      if(result.discard){await discardList(id);}else{await restoreList(id);}
+      if (result.discard) {
+        await discardList(id);
+      } else {
+        await restoreList(id);
+      }
     }
   }
 

@@ -81,7 +81,9 @@ class _SeatingScreenState extends State<_SeatingScreen> {
     final possible = plan.available(g);
     final picked = plan.ids(g).toSet();
     var query = '';
-    final result = await _floatingPanel<bool>(context, (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+    final result = await _floatingPanel<bool>(
+        context,
+        (ctx) => StatefulBuilder(builder: (ctx, refresh) {
               final visible = possible
                   .where((i) =>
                       norm(plan.rosters[g][i]['name']).contains(norm(query)))
@@ -167,7 +169,9 @@ class _SeatingScreenState extends State<_SeatingScreen> {
     int amount = work.quota == 0 ? work.defaultQuota : work.quota;
     int revision = 0;
     var warning = '';
-    final result = await _floatingPanel<bool>(context, (ctx) => StatefulBuilder(builder: (_, refresh) {
+    final result = await _floatingPanel<bool>(
+        context,
+        (ctx) => StatefulBuilder(builder: (_, refresh) {
               Widget number(String name, int n, ValueChanged<int> set) =>
                   TextFormField(
                       key: ValueKey('$name-$revision'),
@@ -402,8 +406,13 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                     Text(plan.error!,
                                         style: const TextStyle(
                                             color: Color(0xff9d4820))),
-                                  if (plan.mixed && !plan.allow && plan.total > 0)
-                                    const Text('يتناوب التلاميذ من صفوف مختلفة، ثم يجلس الباقون بالتتابع.',style:TextStyle(fontSize:12,color:_muted)),
+                                  if (plan.mixed &&
+                                      !plan.allow &&
+                                      plan.total > 0)
+                                    const Text(
+                                        'يتناوب التلاميذ من صفوف مختلفة، ثم يجلس الباقون بالتتابع.',
+                                        style: TextStyle(
+                                            fontSize: 12, color: _muted)),
                                   if (plan.vacant > 0)
                                     Text('المقاعد الشاغرة ${ar(plan.vacant)}'),
                                   if (view != null) ...[

@@ -46,7 +46,7 @@ final _approvedTheme = ThemeData(
   colorScheme: ColorScheme.fromSeed(seedColor: _dark, surface: Colors.white)
       .copyWith(primary: _dark, onPrimary: Colors.white, onSurface: _ink),
   fontFamily: 'Cairo',
-  fontFamilyFallback: const [paperFontFamily,'Roboto'],
+  fontFamilyFallback: const [paperFontFamily, 'Roboto'],
   scaffoldBackgroundColor: _cream,
   filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -140,18 +140,18 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int tab = 0, category = -1;
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
-  bool homeExpanded=false, allLibraryGrades=false;
+  bool homeExpanded = false, allLibraryGrades = false;
   String? pickedHomeGrade;
   final compare = <String>{};
   final _pageCache = <StudioList, List<PaperPage>>{};
-  final _designCache = <(StudioList,String),PaperPreviewPainter>{};
+  final _designCache = <(StudioList, String), PaperPreviewPainter>{};
   Future<void> get _catalog => PaperDesignCatalog.load();
-  int _switchRequest=0;
-  bool _savingFailed=false;
+  int _switchRequest = 0;
+  bool _savingFailed = false;
   int get gradeIndex => math.max(0, grades.indexOf(grade));
   List<RecordData> get pupils => registerFor(draft, lists, grade);
   Future<void> switchTab(int next) async {
-    final request=++_switchRequest;
+    final request = ++_switchRequest;
     if ((next == 2 || next == 3) && PaperDesignCatalog.all.isEmpty) {
       try {
         await _catalog;
@@ -160,7 +160,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         return;
       }
     }
-    if (!mounted || request!=_switchRequest) return;
+    if (!mounted || request != _switchRequest) return;
     setState(() {
       if (next != 0) homeExpanded = false;
       tab = next;
@@ -172,7 +172,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   void updateView(VoidCallback fn) => setState(fn);
   void selectNative(StudioList list, {bool edit = false}) {
     setState(() {
-      pickedHomeGrade=null;
+      pickedHomeGrade = null;
       grade = list.grade;
       generalOnly = list.isPrimary;
       selected = list.id;
@@ -194,7 +194,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     if (match != null) selectNative(match);
     setState(() {
       grade = next;
-      allLibraryGrades=false;
+      allLibraryGrades = false;
       studentQuery = '';
       query = '';
     });
@@ -213,9 +213,9 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void initState() {
     super.initState();
-    if(widget.compactNavigation){
-      WidgetsBinding.instance.addPostFrameCallback((_){
-        if(mounted) _catalog.catchError((Object _){});
+    if (widget.compactNavigation) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _catalog.catchError((Object _) {});
       });
     }
     draft = widget.compactNavigation
@@ -242,10 +242,14 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
       .where((list) => list.isPrimary == generalOnly)
       .toList();
   StudioList? get current {
-    final options=visibleLists;
-    return options.where((list)=>list.id==selected).firstOrNull ?? options.firstOrNull ??
-      (widget.compactNavigation?lists.where((l)=>l.grade==grade).firstOrNull:null);
+    final options = visibleLists;
+    return options.where((list) => list.id == selected).firstOrNull ??
+        options.firstOrNull ??
+        (widget.compactNavigation
+            ? lists.where((l) => l.grade == grade).firstOrNull
+            : null);
   }
+
   String get size => draft['size'] == 'A3' ? 'A3' : 'A4';
   String get orientation =>
       draft['orientation'] == 'landscape' ? 'landscape' : 'portrait';
@@ -279,11 +283,13 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     if (current case final list?) rememberedLists[scope] = list.id;
     try {
       await saveDraft();
-      _savingFailed=false;
+      _savingFailed = false;
       return true;
     } catch (_) {
-      _savingFailed=true;
-      if (mounted) notify('تعذّر حفظ التغييرات على الجهاز. احفظ نسخة احتياطية قبل الخروج.');
+      _savingFailed = true;
+      if (mounted)
+        notify(
+            'تعذّر حفظ التغييرات على الجهاز. احفظ نسخة احتياطية قبل الخروج.');
       return false;
     }
   }
@@ -292,7 +298,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
           {Map<StudioList, StudioList> replacements = const {}}) =>
       widget.onSave(snapshot(replacements));
 
-  RecordData snapshot([Map<StudioList,StudioList> replacements=const {}]) => {
+  RecordData snapshot([Map<StudioList, StudioList> replacements = const {}]) =>
+      {
         ...draft,
         'grade': grade,
         'listType': generalOnly ? 'general' : 'subject',
@@ -693,21 +700,28 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             child: Row(children: [
-              Expanded(child:action('الورقة', () => setState(() => table = false),
-                  background: table ? null : _dark)),
+              Expanded(
+                  child: action('الورقة', () => setState(() => table = false),
+                      background: table ? null : _dark)),
               const SizedBox(width: 4),
-              Expanded(child:action('الجدول', () => setState(() => table = true),
-                  background: table ? _dark : null)),
-              IconButton(visualDensity:VisualDensity.compact,
+              Expanded(
+                  child: action('الجدول', () => setState(() => table = true),
+                      background: table ? _dark : null)),
+              IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'الورقة السابقة',
                   onPressed: index == 0
                       ? null
                       : () => setState(() => pageIndex = index - 1),
                   icon: const Icon(Icons.chevron_right, size: 18)),
-              Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text('${ar(index + 1)} من ${ar(pages.length)}',
-                  key: const ValueKey('approved-pager'),
-                  style: const TextStyle(fontSize: 11)))),
-              IconButton(visualDensity:VisualDensity.compact,
+              Flexible(
+                  child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('${ar(index + 1)} من ${ar(pages.length)}',
+                          key: const ValueKey('approved-pager'),
+                          style: const TextStyle(fontSize: 11)))),
+              IconButton(
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'الورقة التالية',
                   onPressed: index + 1 == pages.length
                       ? null
@@ -847,19 +861,32 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 icon: Icons.tune, background: margins.isZero ? null : _dark),
           ]),
           if (!allGrade) ...[
-            const Divider(height:24,color:_line),
-            const Text('أوراق متتابعة',style:TextStyle(fontSize:13,fontWeight:FontWeight.w800)),
-            const SizedBox(height:5),
-            const Text('تتكرر الحقول ويستمر تسلسل التلاميذ في الورقة التالية.',style:TextStyle(color:_muted,fontSize:12)),
-            const SizedBox(height:8),
-            Wrap(spacing:6,runSpacing:6,children:[
-              for(final (count,caption) in <(int?,String)>[
-                (null,'تلقائي'),(1,'ورقة واحدة'),(2,'ورقتان'),
-                (3,(list.requestedPages??0)>2?'${ar(list.requestedPages)} أوراق':'عدد آخر')
+            const Divider(height: 24, color: _line),
+            const Text('أوراق متتابعة',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 5),
+            const Text('تتكرر الحقول ويستمر تسلسل التلاميذ في الورقة التالية.',
+                style: TextStyle(color: _muted, fontSize: 12)),
+            const SizedBox(height: 8),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (count, caption) in <(int?, String)>[
+                (null, 'تلقائي'),
+                (1, 'ورقة واحدة'),
+                (2, 'ورقتان'),
+                (
+                  3,
+                  (list.requestedPages ?? 0) > 2
+                      ? '${ar(list.requestedPages)} أوراق'
+                      : 'عدد آخر'
+                )
               ])
-                action(caption,()=>setPageCount(list,count),
-                  key:ValueKey('page-count-$count'),
-                  background:(count==3?(list.requestedPages??0)>2:list.requestedPages==count)?_dark:null)
+                action(caption, () => setPageCount(list, count),
+                    key: ValueKey('page-count-$count'),
+                    background: (count == 3
+                            ? (list.requestedPages ?? 0) > 2
+                            : list.requestedPages == count)
+                        ? _dark
+                        : null)
             ]),
           ],
         ],

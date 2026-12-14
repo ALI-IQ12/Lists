@@ -13,7 +13,8 @@ extension _NativeGallery on _ApprovedStudioState {
         0,
         original.pages,
         original.names,
-        rowsOnSheet: original.rowsOnSheet,formatting:original.formatting);
+        rowsOnSheet: original.rowsOnSheet,
+        formatting: original.formatting);
   }
 
   Widget galleryPage() {
@@ -88,8 +89,11 @@ extension _NativeGallery on _ApprovedStudioState {
                 ])),
                 _gap,
                 if (selected.isEmpty)
-                  Center(child:label('اختر تصميمًا للمعاينة أو تصميمين للمقارنة',
-                      size: 12, bold: false,color:night?Colors.white70:_muted))
+                  Center(
+                      child: label('اختر تصميمًا للمعاينة أو تصميمين للمقارنة',
+                          size: 12,
+                          bold: false,
+                          color: night ? Colors.white70 : _muted))
                 else
                   pair(
                       cmd(selected.length == 2 ? 'مقارنة' : 'تكبير المعاينة',
@@ -112,11 +116,13 @@ extension _NativeGallery on _ApprovedStudioState {
                 final active = compare.contains(design.id);
                 // Cache only recently visible thumbnail layouts. Flutter's
                 // repaint boundary retains the raster while the tile is visible.
-                final key=(l,design.id);
+                final key = (l, design.id);
                 final painter = _designCache.remove(key) ??
-                  PaperPreviewPainter(designPage(l, design.id),widget.logo,stamp:widget.stamp);
-                _designCache[key]=painter;
-                if(_designCache.length>24)_designCache.remove(_designCache.keys.first);
+                    PaperPreviewPainter(designPage(l, design.id), widget.logo,
+                        stamp: widget.stamp);
+                _designCache[key] = painter;
+                if (_designCache.length > 24)
+                  _designCache.remove(_designCache.keys.first);
                 return box(
                     Column(children: [
                       Expanded(
@@ -139,7 +145,7 @@ extension _NativeGallery on _ApprovedStudioState {
                                     background:
                                         design.id == l.style ? _accent : null)),
                             IconButton(
-                                key:ValueKey('compare-${design.id}'),
+                                key: ValueKey('compare-${design.id}'),
                                 tooltip: 'تحديد للمقارنة',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 29),

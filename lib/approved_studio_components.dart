@@ -219,14 +219,20 @@ class _StudioDropdownState<T> extends State<_StudioDropdown<T>> {
   }
 }
 
-
 // Keep forms centered, with the available height reduced by the keyboard.
-Future<T?> _floatingPanel<T>(BuildContext context,WidgetBuilder content) =>
-  _showStudioDialog<T>(context,(dialog)=>Dialog(
-    backgroundColor:Colors.white,surfaceTintColor:Colors.transparent,
-    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),
-    clipBehavior:Clip.antiAlias,
-    insetPadding:const EdgeInsets.symmetric(horizontal:12, vertical:20),
-    constraints:const BoxConstraints(maxWidth:620),
-    child:MediaQuery.removeViewInsets(context:dialog,removeBottom:true,
-      child:Builder(builder:content))));
+Future<T?> _floatingPanel<T>(BuildContext context, WidgetBuilder content) =>
+    _showStudioDialog<T>(
+        context,
+        (dialog) => Dialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.transparent,
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+            clipBehavior: Clip.antiAlias,
+            insetPadding:
+                const EdgeInsets.symmetric(horizontal: 12, vertical: 20),
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: MediaQuery.removeViewInsets(
+                context: dialog,
+                removeBottom: true,
+                child: Builder(builder: content))));

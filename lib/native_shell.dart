@@ -57,12 +57,15 @@ extension _NativeShell on _ApprovedStudioState {
           onPressed: onTap,
           style: FilledButton.styleFrom(
               minimumSize: const Size(0, 42),
-              tapTargetSize:MaterialTapTargetSize.shrinkWrap,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
               foregroundColor: color == _brand ? Colors.white : _brand,
               backgroundColor: color,
-              side:
-                  color == Colors.white ? const BorderSide(color: _line) : color==_brand&&tab==0?const BorderSide(color:Colors.white30):null,
+              side: color == Colors.white
+                  ? const BorderSide(color: _line)
+                  : color == _brand && tab == 0
+                      ? const BorderSide(color: Colors.white30)
+                      : null,
               shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12))),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -83,77 +86,162 @@ extension _NativeShell on _ApprovedStudioState {
         width: size,
         height: size,
         decoration: BoxDecoration(
-            color: _schoolTints[index%6],
+            color: _schoolTints[index % 6],
             borderRadius: BorderRadius.circular(12)),
         child: Icon(icon, size: size * .55, color: tone));
   }
 
-  Widget subject(StudioList l,{double size=40}) {
+  Widget subject(StudioList l, {double size = 40}) {
     final name = l.title;
     final idx = ['إسلام', 'عرب', 'إنج', 'رياض', 'علوم', 'اجتم']
         .indexWhere(name.contains);
     final i = idx < 0 ? l.title.length % 6 : idx;
-    return badge(l.isPrimary ? Icons.assessment_outlined : _icons[i],l.isPrimary?1:const [1,0,2,3,5,2][i],size:size);
+    return badge(l.isPrimary ? Icons.assessment_outlined : _icons[i],
+        l.isPrimary ? 1 : const [1, 0, 2, 3, 5, 2][i],
+        size: size);
   }
 
   Future<T?> menu<T>(String title, List<(T, String, IconData)> rows,
           {T? active}) =>
-      showDialog<T>(context:context,barrierColor:_brand.withValues(alpha:.48),builder:(ctx){
-        var needle='';
-        return StatefulBuilder(builder:(_,refresh){
-          final matches=rows.where((r)=>norm(r.$2).contains(norm(needle))).toList();
-          return Dialog(
-            insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:20),
-            constraints:const BoxConstraints(maxWidth:460),
-            backgroundColor:surface,surfaceTintColor:Colors.transparent,
-            clipBehavior:Clip.antiAlias,
-            shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),
-            child:Theme(data:_approvedTheme,child:Column(mainAxisSize:MainAxisSize.min,children:[
-              Container(color:_brand,padding:const EdgeInsetsDirectional.fromSTEB(16,6,6,6),
-                child:Row(children:[
-                  Container(width:4,height:20,decoration:BoxDecoration(color:_orange,borderRadius:BorderRadius.circular(6))),
-                  const SizedBox(width:10),
-                  Expanded(child:label(title,color:Colors.white,size:16)),
-                  IconButton(tooltip:'إغلاق',onPressed:()=>Navigator.pop(ctx),icon:const Icon(Icons.close,color:Colors.white))
-                ])),
-              if(rows.length>12)Padding(padding:const EdgeInsets.fromLTRB(12,12,12,0),child:search(needle,'بحث',(v)=>refresh(()=>needle=v))),
-              Flexible(child:ListView.separated(
-                padding:const EdgeInsets.all(10),shrinkWrap:true,itemCount:matches.length,
-                separatorBuilder:(_,_)=>Divider(height:4,color:night?Colors.white12:_line),
-                itemBuilder:(_,i){
-                  final row=matches[i],chosen=row.$1==active;
-                  return Material(color:chosen?(night?const Color(0xff254b50):_mint):surface,borderRadius:BorderRadius.circular(12),
-                    child:ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(12)),
-                      contentPadding:const EdgeInsets.symmetric(horizontal:9),
-                      leading:badge(row.$3,rows.indexOf(row),size:36),
-                      title:label(row.$2,size:14),
-                      trailing:Icon(chosen?Icons.check_circle:Icons.chevron_left,color:chosen?(night?_orange:_green):foreground.withValues(alpha:.45),size:20),
-                      onTap:()=>Navigator.pop(ctx,row.$1)));
-                })),
-              if(matches.isEmpty)Padding(padding:const EdgeInsets.all(20),child:label('لا توجد نتائج')),
-            ])));
-        });
-      });
+      showDialog<T>(
+          context: context,
+          barrierColor: _brand.withValues(alpha: .48),
+          builder: (ctx) {
+            var needle = '';
+            return StatefulBuilder(builder: (_, refresh) {
+              final matches =
+                  rows.where((r) => norm(r.$2).contains(norm(needle))).toList();
+              return Dialog(
+                  insetPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+                  constraints: const BoxConstraints(maxWidth: 460),
+                  backgroundColor: surface,
+                  surfaceTintColor: Colors.transparent,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20)),
+                  child: Theme(
+                      data: _approvedTheme,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Container(
+                            color: _brand,
+                            padding: const EdgeInsetsDirectional.fromSTEB(
+                                16, 6, 6, 6),
+                            child: Row(children: [
+                              Container(
+                                  width: 4,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                      color: _orange,
+                                      borderRadius: BorderRadius.circular(6))),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                  child: label(title,
+                                      color: Colors.white, size: 16)),
+                              IconButton(
+                                  tooltip: 'إغلاق',
+                                  onPressed: () => Navigator.pop(ctx),
+                                  icon: const Icon(Icons.close,
+                                      color: Colors.white))
+                            ])),
+                        if (rows.length > 12)
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+                              child: search(needle, 'بحث',
+                                  (v) => refresh(() => needle = v))),
+                        Flexible(
+                            child: ListView.separated(
+                                padding: const EdgeInsets.all(10),
+                                shrinkWrap: true,
+                                itemCount: matches.length,
+                                separatorBuilder: (_, index) => Divider(
+                                    height: 4,
+                                    color: night ? Colors.white12 : _line),
+                                itemBuilder: (_, i) {
+                                  final row = matches[i],
+                                      chosen = row.$1 == active;
+                                  return Material(
+                                      color: chosen
+                                          ? (night
+                                              ? const Color(0xff254b50)
+                                              : _mint)
+                                          : surface,
+                                      borderRadius: BorderRadius.circular(12),
+                                      child: ListTile(
+                                          shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(12)),
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                  horizontal: 9),
+                                          leading: badge(
+                                              row.$3, rows.indexOf(row),
+                                              size: 36),
+                                          title: label(row.$2, size: 14),
+                                          trailing: Icon(
+                                              chosen
+                                                  ? Icons.check_circle
+                                                  : Icons.chevron_left,
+                                              color: chosen
+                                                  ? (night ? _orange : _green)
+                                                  : foreground.withValues(
+                                                      alpha: .45),
+                                              size: 20),
+                                          onTap: () =>
+                                              Navigator.pop(ctx, row.$1)));
+                                })),
+                        if (matches.isEmpty)
+                          Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: label('لا توجد نتائج')),
+                      ])));
+            });
+          });
 
-  Widget selector(String title,IconData icon,List<String> choices, String active,ValueChanged<String> choose) =>
-    PopupMenuButton<String>(
-      tooltip:title,position:PopupMenuPosition.under,offset:const Offset(0,5),
-      color:surface,surfaceTintColor:Colors.transparent,
-      shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16),side:const BorderSide(color:_line)),
-      onSelected:choose,
-      itemBuilder:(_)=>[for(final (i,name) in choices.indexed)
-        PopupMenuItem<String>(value:name,child:Row(children:[
-          badge(icon==Icons.school_outlined?_schoolIcons[i%6]:icon,i,size:31),_space,
-          Expanded(child:label(name,size:13)),
-          if(name==active)Icon(Icons.check_circle,color:night?_orange:_green,size:18)
-        ]))],
-      child:Container(height:44,decoration:BoxDecoration(color:night?const Color(0xff254b50):const Color(0xfff4f7f6),borderRadius:BorderRadius.circular(11)),
-        padding:const EdgeInsets.symmetric(horizontal:8),
-        child:Row(children:[
-          Icon(icon,color:night?_orange:_green,size:17),const SizedBox(width:5),
-          Expanded(child:label(title,size:12,lines:1)),
-          Icon(Icons.expand_more,color:night?_orange:_green,size:17)
-        ])));
+  Widget selector(String title, IconData icon, List<String> choices,
+          String active, ValueChanged<String> choose) =>
+      PopupMenuButton<String>(
+          tooltip: title,
+          position: PopupMenuPosition.under,
+          offset: const Offset(0, 5),
+          color: surface,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: _line)),
+          onSelected: choose,
+          itemBuilder: (_) => [
+                for (final (i, name) in choices.indexed)
+                  PopupMenuItem<String>(
+                      value: name,
+                      child: Row(children: [
+                        badge(
+                            icon == Icons.school_outlined
+                                ? _schoolIcons[i % 6]
+                                : icon,
+                            i,
+                            size: 31),
+                        _space,
+                        Expanded(child: label(name, size: 13)),
+                        if (name == active)
+                          Icon(Icons.check_circle,
+                              color: night ? _orange : _green, size: 18)
+                      ]))
+              ],
+          child: Container(
+              height: 44,
+              decoration: BoxDecoration(
+                  color:
+                      night ? const Color(0xff254b50) : const Color(0xfff4f7f6),
+                  borderRadius: BorderRadius.circular(11)),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(children: [
+                Icon(icon, color: night ? _orange : _green, size: 17),
+                const SizedBox(width: 5),
+                Expanded(child: label(title, size: 12, lines: 1)),
+                Icon(Icons.expand_more,
+                    color: night ? _orange : _green, size: 17)
+              ])));
 
   Future<bool> confirm(String question) async =>
       await studioDialog<bool>(
@@ -274,8 +362,10 @@ extension _NativeShell on _ApprovedStudioState {
   Widget topBar() {
     final l = current;
     final narrow = MediaQuery.sizeOf(context).width < 366;
-    Widget topIcon(IconData icon, String name, VoidCallback action) =>
-        SizedBox(width:narrow?30:33,height:42,child:IconButton(
+    Widget topIcon(IconData icon, String name, VoidCallback action) => SizedBox(
+        width: narrow ? 30 : 33,
+        height: 42,
+        child: IconButton(
             onPressed: action,
             tooltip: name,
             padding: EdgeInsets.zero,
@@ -289,7 +379,8 @@ extension _NativeShell on _ApprovedStudioState {
             color: _brand,
             borderRadius: BorderRadius.vertical(
                 bottom: Radius.circular(tab == 0 ? 24 : 0))),
-        padding: EdgeInsets.fromLTRB(narrow?8:15,9,narrow?8:15,tab==0?20:10),
+        padding: EdgeInsets.fromLTRB(
+            narrow ? 8 : 15, 9, narrow ? 8 : 15, tab == 0 ? 20 : 10),
         child: SafeArea(
             bottom: false,
             child: Column(children: [
@@ -309,7 +400,7 @@ extension _NativeShell on _ApprovedStudioState {
                 topIcon(Icons.search, 'بحث في القوائم', () {
                   openLibrary();
                 }),
-                if (MediaQuery.sizeOf(context).width>=320)
+                if (MediaQuery.sizeOf(context).width >= 320)
                   topIcon(
                       night
                           ? Icons.light_mode_outlined
@@ -318,22 +409,37 @@ extension _NativeShell on _ApprovedStudioState {
                       () => change(() => draft['night'] = !night)),
                 topIcon(Icons.settings_outlined, 'الإعدادات', settings),
                 const SizedBox(width: 6),
-                SizedBox(width:narrow?98:116,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('إضافة قائمة', Icons.add, () => editList(), color: _orange))),
+                SizedBox(
+                    width: narrow ? 98 : 116,
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: cmd('إضافة قائمة', Icons.add, () => editList(),
+                            color: _orange))),
               ]),
               if (tab == 0 && l != null) ...[
-                const Divider(color: Colors.white12, height: 21),const SizedBox(height:7),
+                const Divider(color: Colors.white12, height: 21),
+                const SizedBox(height: 7),
                 Row(children: [
-                  subject(l,size:narrow?45:50),
-                  const SizedBox(width:12),
+                  subject(l, size: narrow ? 45 : 50),
+                  const SizedBox(width: 12),
                   Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        label(l.title, color: Colors.white, size: narrow?17:19),
-                        label('الصف $grade${l.section.isEmpty?'':' · شعبة ${l.section}'}',
-                            color: Colors.white70, bold: false, size: 12)
+                        label(l.title,
+                            color: Colors.white, size: narrow ? 17 : 19),
+                        label(
+                            'الصف $grade${l.section.isEmpty ? '' : ' · شعبة ${l.section}'}',
+                            color: Colors.white70,
+                            bold: false,
+                            size: 12)
                       ])),
-                  Container(width:1,height:33,color:Colors.white24,margin:EdgeInsets.symmetric(horizontal:narrow?7:13)),
+                  Container(
+                      width: 1,
+                      height: 33,
+                      color: Colors.white24,
+                      margin:
+                          EdgeInsets.symmetric(horizontal: narrow ? 7 : 13)),
                   const Icon(Icons.people_outline, color: _orange, size: 18),
                   _space,
                   label(
@@ -341,10 +447,17 @@ extension _NativeShell on _ApprovedStudioState {
                       color: Colors.white,
                       size: 12)
                 ]),
-                const SizedBox(height:16),
+                const SizedBox(height: 16),
                 pair(
-                    cmd(l.data['locked']==true?'فتح القائمة':'متابعة التحرير', l.data['locked']==true?Icons.lock_outline:Icons.edit_outlined,
-                        () => switchTab(2), color: _orange),
+                    cmd(
+                        l.data['locked'] == true
+                            ? 'فتح القائمة'
+                            : 'متابعة التحرير',
+                        l.data['locked'] == true
+                            ? Icons.lock_outline
+                            : Icons.edit_outlined,
+                        () => switchTab(2),
+                        color: _orange),
                     cmd('مركز الطباعة', Icons.print_outlined, printCenter,
                         color: _brand)),
               ]
@@ -418,7 +531,10 @@ extension _NativeShell on _ApprovedStudioState {
             return;
           }
           await widget.waitForSave?.call();
-          if (mounted && _savingFailed && !await confirm('لم تُحفظ التغييرات. هل تريد الخروج رغم ذلك؟'))return;
+          if (mounted &&
+              _savingFailed &&
+              !await confirm('لم تُحفظ التغييرات. هل تريد الخروج رغم ذلك؟'))
+            return;
           if (mounted) SystemNavigator.pop();
         },
         child: AnnotatedRegion<SystemUiOverlayStyle>(
@@ -495,7 +611,8 @@ extension _NativeShell on _ApprovedStudioState {
                   children: [
                 label(l.title, size: 14),
                 label(
-                    '${allLibraryGrades||query.isNotEmpty?"الصف ${l.grade} · ":""}${ar(l.rows.where((r) => (r['name'] ?? '') != '').length)} تلميذًا · ${(l.requestedPages??1)==1?'ورقة واحدة':'${ar(l.requestedPages)} أوراق'}',color:night?Colors.white70:_muted,
+                    '${allLibraryGrades || query.isNotEmpty ? "الصف ${l.grade} · " : ""}${ar(l.rows.where((r) => (r['name'] ?? '') != '').length)} تلميذًا · ${(l.requestedPages ?? 1) == 1 ? 'ورقة واحدة' : '${ar(l.requestedPages)} أوراق'}',
+                    color: night ? Colors.white70 : _muted,
                     bold: false,
                     size: 11),
               ])),
@@ -593,10 +710,11 @@ extension _NativeShell on _ApprovedStudioState {
     });
   }
 
-  Widget countBadge(String text)=>Container(
-    decoration:BoxDecoration(color:_mint,borderRadius:BorderRadius.circular(10)),
-    padding:const EdgeInsets.symmetric(horizontal:10,vertical:6),
-    child:label(text,size:12,color:_green));
+  Widget countBadge(String text) => Container(
+      decoration:
+          BoxDecoration(color: _mint, borderRadius: BorderRadius.circular(10)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      child: label(text, size: 12, color: _green));
   Widget libraryPage() {
     final archive = filter == 'الأرشيف' || filter == 'المخفية';
     final matches = archive
@@ -622,72 +740,111 @@ extension _NativeShell on _ApprovedStudioState {
       ...found.where((l) => l.data['pinned'] == true),
       ...found.where((l) => l.data['pinned'] != true)
     ];
-    final reorder = !allLibraryGrades && !archive && query.isEmpty && filter == 'الكل';
-    return CustomScrollView(key: PageStorageKey('library-${allLibraryGrades?'all':grade}-$filter'), slivers: [
-      SliverPadding(
-          padding: const EdgeInsets.fromLTRB(14, 16, 14, 9),
-          sliver: SliverToBoxAdapter(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                Row(children: [
-                  Expanded(child: label('مكتبة القوائم', size: 21)),
-                  countBadge('${ar(shown.length)} ${shown.length>=3 && shown.length<=10?'قوائم':'قائمة'}')
-                ]),
-                _gap,
-                pair(
-                    cmd('مركز الطباعة', Icons.print_outlined, printCenter,
-                        color: _brand),
-                    cmd('إدارة الصف', Icons.tune, manageLists)),
-                _gap,
-                box(Column(children: [
-                  search(query, 'ابحث باسم القائمة أو الصف',
-                      (v) => updateView(() => query = v.trim())),
-                  _gap,
-                  pair(
-                    selector(allLibraryGrades?'كل الصفوف':'الصف $grade', Icons.school_outlined,
-                      [for(final g in grades)'الصف $g','كل الصفوف'],allLibraryGrades?'كل الصفوف':'الصف $grade',(value){
-                        if(value=='كل الصفوف'){updateView(()=>allLibraryGrades=true);}
-                        else{chooseGrade(value.substring('الصف '.length));}
-                      }),
-                    selector(filter=='الكل'?'كل القوائم':filter,Icons.grid_view_outlined,
-                      const ['كل القوائم','المواد','العامة','المثبّتة','الأرشيف','المخفية','المحذوفات'],
-                      filter=='الكل'?'كل القوائم':filter,(v){
-                        if(v=='المحذوفات'){showTrash();}
-                        else{updateView(()=>filter=v=='كل القوائم'?'الكل':v);}
-                      }))
-                ])),
-                _gap,
-                if (shown.isEmpty)
-                  label('لا توجد قوائم مطابقة')
-                else Row(children:[
-                  Expanded(child:label(query.isNotEmpty?'نتائج البحث':allLibraryGrades?'كل الصفوف':'الصف $grade الابتدائي',size:14)),
-                  if(reorder)label('اسحب لترتيب القوائم',size:11, bold:false,color:night?Colors.white70:_muted)
-                ]),
-              ]))),
-      SliverPadding(
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          sliver: SliverReorderableList(
-              itemCount: shown.length,
-              itemBuilder: (ctx, i) => Padding(
-                  key: ValueKey(shown[i].id),
-                  padding: const EdgeInsets.only(bottom: 9),
-                  child: listRow(shown[i],
-                      library: true, drag: reorder ? i : null)),
-              onReorderItem: (from, to) {
-                if (!reorder) return;
-                if (shown[from].data['pinned'] != shown[to].data['pinned'] &&
-                    (shown[from].data['pinned'] == true ||
-                        shown[to].data['pinned'] == true)) return;
-                final indices = shown.map(lists.indexOf).toList();
-                shown.insert(to, shown.removeAt(from));
-                change(() {
-                  for (final (i, pos) in indices.indexed) {
-                    lists[pos] = shown[i];
-                  }
-                });
-              })),
-    ]);
+    final reorder =
+        !allLibraryGrades && !archive && query.isEmpty && filter == 'الكل';
+    return CustomScrollView(
+        key: PageStorageKey(
+            'library-${allLibraryGrades ? 'all' : grade}-$filter'),
+        slivers: [
+          SliverPadding(
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 9),
+              sliver: SliverToBoxAdapter(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                    Row(children: [
+                      Expanded(child: label('مكتبة القوائم', size: 21)),
+                      countBadge(
+                          '${ar(shown.length)} ${shown.length >= 3 && shown.length <= 10 ? 'قوائم' : 'قائمة'}')
+                    ]),
+                    _gap,
+                    pair(
+                        cmd('مركز الطباعة', Icons.print_outlined, printCenter,
+                            color: _brand),
+                        cmd('إدارة الصف', Icons.tune, manageLists)),
+                    _gap,
+                    box(Column(children: [
+                      search(query, 'ابحث باسم القائمة أو الصف',
+                          (v) => updateView(() => query = v.trim())),
+                      _gap,
+                      pair(
+                          selector(
+                              allLibraryGrades ? 'كل الصفوف' : 'الصف $grade',
+                              Icons.school_outlined,
+                              [for (final g in grades) 'الصف $g', 'كل الصفوف'],
+                              allLibraryGrades ? 'كل الصفوف' : 'الصف $grade',
+                              (value) {
+                            if (value == 'كل الصفوف') {
+                              updateView(() => allLibraryGrades = true);
+                            } else {
+                              chooseGrade(value.substring('الصف '.length));
+                            }
+                          }),
+                          selector(
+                              filter == 'الكل' ? 'كل القوائم' : filter,
+                              Icons.grid_view_outlined,
+                              const [
+                                'كل القوائم',
+                                'المواد',
+                                'العامة',
+                                'المثبّتة',
+                                'الأرشيف',
+                                'المخفية',
+                                'المحذوفات'
+                              ],
+                              filter == 'الكل' ? 'كل القوائم' : filter, (v) {
+                            if (v == 'المحذوفات') {
+                              showTrash();
+                            } else {
+                              updateView(() =>
+                                  filter = v == 'كل القوائم' ? 'الكل' : v);
+                            }
+                          }))
+                    ])),
+                    _gap,
+                    if (shown.isEmpty)
+                      label('لا توجد قوائم مطابقة')
+                    else
+                      Row(children: [
+                        Expanded(
+                            child: label(
+                                query.isNotEmpty
+                                    ? 'نتائج البحث'
+                                    : allLibraryGrades
+                                        ? 'كل الصفوف'
+                                        : 'الصف $grade الابتدائي',
+                                size: 14)),
+                        if (reorder)
+                          label('اسحب لترتيب القوائم',
+                              size: 11,
+                              bold: false,
+                              color: night ? Colors.white70 : _muted)
+                      ]),
+                  ]))),
+          SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              sliver: SliverReorderableList(
+                  itemCount: shown.length,
+                  itemBuilder: (ctx, i) => Padding(
+                      key: ValueKey(shown[i].id),
+                      padding: const EdgeInsets.only(bottom: 9),
+                      child: listRow(shown[i],
+                          library: true, drag: reorder ? i : null)),
+                  onReorderItem: (from, to) {
+                    if (!reorder) return;
+                    if (shown[from].data['pinned'] !=
+                            shown[to].data['pinned'] &&
+                        (shown[from].data['pinned'] == true ||
+                            shown[to].data['pinned'] == true)) return;
+                    final indices = shown.map(lists.indexOf).toList();
+                    shown.insert(to, shown.removeAt(from));
+                    change(() {
+                      for (final (i, pos) in indices.indexed) {
+                        lists[pos] = shown[i];
+                      }
+                    });
+                  })),
+        ]);
   }
 
   Future<void> printCenter() async {
@@ -768,21 +925,39 @@ extension _NativeShell on _ApprovedStudioState {
     return scrollPage([
       Row(children: [
         Expanded(child: label(l.title, size: 18)),
-        SizedBox(width:36,child:IconButton(
-            tooltip: 'معاينة مكبّرة',
-            onPressed: () => preview(pages),padding:EdgeInsets.zero,
-            icon: Icon(Icons.fullscreen, color: foreground))),
-        SizedBox(width:76,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('طباعة', Icons.print_outlined, () => printLists([l]),color:_brand))),
+        SizedBox(
+            width: 36,
+            child: IconButton(
+                tooltip: 'معاينة مكبّرة',
+                onPressed: () => preview(pages),
+                padding: EdgeInsets.zero,
+                icon: Icon(Icons.fullscreen, color: foreground))),
+        SizedBox(
+            width: 76,
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: cmd('طباعة', Icons.print_outlined, () => printLists([l]),
+                    color: _brand))),
         _space,
-        SizedBox(width:81,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('تحميل', Icons.download_outlined, () => download(pages, l.title),color:_orange))),
+        SizedBox(
+            width: 81,
+            child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: cmd('تحميل', Icons.download_outlined,
+                    () => download(pages, l.title),
+                    color: _orange))),
       ]),
       _gap,
-      pair(cmd('تبديل القائمة',Icons.swap_horiz,()=>pickList()),
-        cmd('تخصيص الورقة', Icons.tune,locked?null:()=>openListEditor(l))),
-      const SizedBox(height:6),
-      pair(cmd('الأنماط',Icons.palette_outlined,()=>switchTab(3)),
-        cmd('الطباعة والهوامش',Icons.settings_outlined,
-          ()=>updateView(()=>showTools=!showTools),color:showTools?_mint:Colors.white)),
+      pair(
+          cmd('تبديل القائمة', Icons.swap_horiz, () => pickList()),
+          cmd('تخصيص الورقة', Icons.tune,
+              locked ? null : () => openListEditor(l))),
+      const SizedBox(height: 6),
+      pair(
+          cmd('الأنماط', Icons.palette_outlined, () => switchTab(3)),
+          cmd('الطباعة والهوامش', Icons.settings_outlined,
+              () => updateView(() => showTools = !showTools),
+              color: showTools ? _mint : Colors.white)),
       _gap,
       if (showTools) ...[printSettings(l), _gap],
       if (locked)
