@@ -1,0 +1,234 @@
+name: Verify upgrade for Qawaemi 17.4.1
+on:
+  push:
+    branches: [codex/native-dart]
+    paths: ['.github/workflows/publish-native.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  publish:
+    if: startsWith(github.event.head_commit.message, 'Verify signed Qawaemi 17.4.1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '5ad9c1aaeb3964f31849125599cee4b8fe209257'
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-for-signing
+          run-id: 49367457042
+          github-token: ${{ github.token }}
+      - name: Verify build digest and attach the offline signature
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+
+          def u32(n):
+              return struct.pack('<I', n)
+
+          def digest(data):
+              # APK Signature Scheme v2, section digests as defined by Android.
+              tail = data.rfind(b'PK\x05\x06')
+              assert tail >= 0 and tail + 22 == len(data)
+              offset = struct.unpack_from('<I', data, tail + 16)[0]
+              assert data[offset:offset+4] == b'PK\x01\x02'
+              parts = (data[:offset], data[offset:tail], data[tail:])
+              chunks = []
+              for part in parts:
+                  for i in range(0, len(part), 1048576):
+                      chunk = part[i:i+1048576]
+                      chunks.append(hashlib.sha256(b'\xa5' + u32(len(chunk)) + chunk).digest())
+              return hashlib.sha256(b'\x5a' + u32(len(chunks)) + b''.join(chunks)).hexdigest(), offset, tail
+
+          data = Path('Qawaemi-unsigned.apk').read_bytes()
+          apk_digest, offset, tail = digest(data)
+          print('APK_CONTENT_DIGEST=' + apk_digest)
+          print('INPUT_SHA256=' + hashlib.sha256(data).hexdigest())
+          import base64
+          assert hashlib.sha256(data).hexdigest() == 'f506ed4ad2e10211f95d4ff40f343bf7b4c232456cc81194f1e5fa27508c44f8'
+          assert apk_digest == '7001b3a09a0906b74b615f9287594663e0140b7c7bd4d86e9debf9d285a8bc38'
+          block = base64.b64decode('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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPgPAAAAAAAAQVBLIFNpZyBCbG9jayA0Mg==', validate=True)
+          assert len(block) == 4096 and block.endswith(b'APK Sig Block 42')
+          out = data[:offset] + block + data[offset:tail+16] + u32(offset+len(block)) + data[tail+20:]
+          Path('Qawaemi-v17.4.1.apk').write_bytes(out)
+          PY
+      - name: Validate signature, alignment, package identity and bundled studio
+        run: |
+          set -euo pipefail
+          dir="$ANDROID_HOME/build-tools/36.0.0"
+          apk=Qawaemi-v17.4.1.apk
+          exe=Qawaemi-v17.4.1-Windows-x64-Setup.exe
+          "$dir/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/sig.txt"
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/sig.txt")
+          test "$actual" = "a1a1d21b537adf8b724acdb068e06bee64e1a20cf9b6887304c0140cf109c535"
+          "$dir/zipalign" -c -P 16 4 "$apk"
+          "$dir/aapt" dump badging "$apk" | grep "^package: name='com.school.exam_lists' versionCode='27' versionName='17.4.1'"
+          unzip -tq "$apk"
+          unzip -Z1 "$apk" > "$RUNNER_TEMP/files"
+          if grep -Ei 'assets/studio/|\.(html|js)$|inappwebview' "$RUNNER_TEMP/files"; then exit 1; fi
+          unzip -p "$apk" assets/flutter_assets/assets/templates.json | cmp - assets/templates.json
+          sha256sum "$apk" | tee "$RUNNER_TEMP/checksums.txt"
+      - name: Install Android test environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download v17.4.0 --pattern 'Qawaemi-v17.4.0.apk'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs Qawaemi-v17.4.0.apk
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chown "$USER" /dev/kvm
+          fi
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/smoke-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_5 --path "$ANDROID_AVD_HOME/smoke.avd"
+          if [[ ! -f "$ANDROID_AVD_HOME/smoke.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          sed -i -E '/^hw.lcd.(density|width|height)\s*=/d' "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf '\nhw.lcd.width=780\nhw.lcd.height=1688\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+      - name: Verify an in-place upgrade and navigate all five tabs in Android 15
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-audio -no-window -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3000 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -n 20 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          ep=$!
+          sleep 5
+          kill -0 "$ep"
+          timeout 90 adb wait-for-device
+          for n in {1..90}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell wm size
+          adb shell wm density
+          sleep 20
+          function check_focus() {
+            for i in {1..8}; do
+              focus=$(adb shell dumpsys window | grep -m1 -F 'mCurrentFocus=' || true)
+              echo "FOCUS $focus"
+              if [[ "$focus" == *"com.school.exam_lists/"*".MainActivity"* ]]; then return 0; fi
+              if [[ "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input tap 340 896
+              elif [[ "$i" == 4 || "$i" == 7 ]]; then
+                adb shell am start -W -n "$pkg/.MainActivity"
+              fi
+              sleep 3
+            done
+            return 1
+          }
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          pkg=com.school.exam_lists
+          function memory_sample() {
+            adb shell dumpsys meminfo "$pkg" | grep 'TOTAL PSS' || true
+          }
+          function capture_screen() {
+            adb exec-out screencap -p > "$RUNNER_TEMP/$1.png"
+            if command -v magick >/dev/null; then
+              magick "$RUNNER_TEMP/$1.png" -resize 390x844 -quality 75 "$RUNNER_TEMP/$1.jpg"
+            elif command -v convert >/dev/null; then
+              convert "$RUNNER_TEMP/$1.png" -resize 390x844 -quality 75 "$RUNNER_TEMP/$1.jpg"
+            else
+              cp "$RUNNER_TEMP/$1.png" "$RUNNER_TEMP/$1.jpg"
+            fi
+            base64 -w 128 "$RUNNER_TEMP/$1.jpg" | sed "s/^/SHOT-$1 /"
+          }
+          adb shell input keyevent 82
+          adb install Qawaemi-v17.4.0.apk
+          adb shell am start -W -n "$pkg/.MainActivity"
+          sleep 12
+          check_focus
+          sleep 5
+          adb shell pidof "$pkg"
+          capture_screen old
+          memory_sample
+          adb shell am force-stop "$pkg"
+          adb logcat -c
+          adb install -r Qawaemi-v17.4.1.apk
+          adb shell dumpsys package "$pkg" | grep -E 'versionName=|versionCode='
+          adb shell am start -W -n "$pkg/.MainActivity"
+          sleep 6
+          pid=$(adb shell pidof "$pkg" | tr -d '\r')
+          test -n "$pid"
+          check_focus
+          sleep 4
+          capture_screen home
+          memory_sample
+          for x in 530 390 250 110 670; do
+            check_focus
+            adb shell input tap "$x" 1570
+            sleep 4
+            check_focus
+            capture_screen "tab$x"
+            test "$(adb shell pidof "$pkg" | tr -d '\r')" = "$pid"
+          done
+          sha256sum "$RUNNER_TEMP"/tab*.png
+          test "$(sha256sum "$RUNNER_TEMP"/tab*.png | cut -d" " -f1 | sort -u | wc -l)" = 5
+          cat > "$RUNNER_TEMP/tap.py" <<'PY'
+          import sys,re,subprocess,xml.etree.ElementTree as et
+          def adb(*args):
+              return subprocess.check_output(['adb',*map(str,args)])
+          query=sys.argv[1]
+          for n in range(3):
+              try:
+                  adb('shell','uiautomator','dump','/sdcard/window.xml')
+                  root=et.fromstring(adb('exec-out','cat','/sdcard/window.xml'))
+                  values=[]
+                  for node in root.iter('node'):
+                      label=node.get('content-desc','') + node.get('text','')
+                      if label: values.append(label[:55])
+                      if query in label:
+                          x,y,r,b=map(int,re.findall(r'\d+',node.get('bounds')))
+                          print('CONTROL',query,x,y,r,b)
+                          if len(sys.argv)<3:
+                              adb('shell','input','tap',(x+r)//2,(y+b)//2)
+                          sys.exit(0)
+              except (et.ParseError,subprocess.CalledProcessError):
+                  continue
+          print('Missing',query,values[:24])
+          sys.exit(1)
+          PY
+          function open_control(){
+            python3 "$RUNNER_TEMP/tap.py" "$1"
+            sleep 2
+            check_focus
+          }
+          open_control 'اختر الصف الدراسي'
+          capture_screen grade
+          open_control 'الصف الأول الابتدائي'
+          capture_screen firstgrade
+          open_control 'فتح قوائم الصف'
+          capture_screen gradeLists
+          adb shell input tap 390 1570
+          sleep 3
+          open_control 'الطباعة والهوامش'
+          capture_screen print
+          python3 "$RUNNER_TEMP/tap.py" 'أوراق متتابعة' check
+          open_control 'نسختان'
+          open_control 'ورقتان'
+          capture_screen copies
+          adb shell input tap 110 1570
+          sleep 3
+          open_control 'خارطة الجلوس'
+          open_control 'عمود واحد'
+          capture_screen onecolumn
+          echo 'PRINT_AND_SEATING_OK'
+          adb logcat -d --pid="$pid" > "$RUNNER_TEMP/app.log"
+          if grep -E 'Unhandled Exception|FATAL EXCEPTION|ANR in com.school.exam_lists|E flutter.*(Exception|Error)' "$RUNNER_TEMP/app.log"; then exit 1; fi
+          echo 'ANDROID_UPGRADE_OK'
