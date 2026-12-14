@@ -12,6 +12,9 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
 import 'app_files.dart';
+import 'compact_data.dart';
+import 'compact_store.dart';
+import 'compact_studio.dart';
 import 'approved_studio.dart';
 import 'model.dart';
 import 'paper_designs.dart';
@@ -93,6 +96,9 @@ class _WorkspaceState extends State<_Workspace> {
   bool _failed = false;
   int _revision = 0;
 
+  CompactStore? _compactStore;
+  String? _compactState;
+
   String get _draftKey => 'approved-studio/$_school';
 
   @override
@@ -116,6 +122,21 @@ class _WorkspaceState extends State<_Workspace> {
           jsonDecode(await rootBundle.loadString('assets/templates.json'))
               as List;
       _originals = raw.cast<Map<String, dynamic>>().map(Template.new).toList();
+      await _store.open();
+      final data = await _store.readAll();
+      if (Platform.isAndroid || Platform.isWindows) {
+        final workspace = data['workspace'] as Map? ?? {};
+        _school = workspace['activeSchool'] as String? ?? 'default';
+        final store = CompactStore(_store._db, _school);
+        final state = await store.read();
+        if (mounted) {
+          setState(() {
+            _compactStore = store;
+            _compactState = state ?? jsonEncode(_compactSource(data));
+          });
+        }
+        return;
+      }
       final artwork = await rootBundle.load('assets/logo.png');
       final logo = await _decode(artwork.buffer
           .asUint8List(artwork.offsetInBytes, artwork.lengthInBytes));
@@ -125,8 +146,7 @@ class _WorkspaceState extends State<_Workspace> {
       }
       _logo = logo;
       await PaperDesignCatalog.load();
-      await _store.open();
-      await _useData(await _store.readAll());
+      await _useData(data);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -168,6 +188,37 @@ class _WorkspaceState extends State<_Workspace> {
       rosters: rosters,
       hasSavedDraft: legacy != null,
     );
+  }
+
+  StudioJson _compactSource(StudioJson data) {
+    final workspace = data['workspace'] as Map? ?? {};
+    final school = workspace['activeSchool'] ?? 'default';
+    final source = data['approved-studio/$school'] ?? data['approvedStudio'];
+    return compactSource(
+        source is StudioJson && source['lists'] is List
+            ? source : _legacyDraft(data, workspace),
+        stamp: workspace['stamp'] as String?);
+  }
+
+  String _readBackup(Uint8List bytes) {
+    final backup = jsonDecode(utf8.decode(bytes)) as StudioJson;
+    if (backup['version'] == 18 && backup['lists'] is List) {
+      return jsonEncode(backup);
+    }
+    final data = (backup['database'] ?? backup) as StudioJson;
+    final workspace = data['workspace'] as Map? ?? {};
+    final school = workspace['activeSchool'] ?? 'default';
+    final studio = data['approved-studio/$school'] ?? data['approvedStudio'];
+    if (studio != null && (studio is! Map || studio['lists'] is! List)) {
+      throw const FormatException('نسخة غير صالحة');
+    }
+    if (studio == null && data['draft'] is! Map) {
+      if (data['values'] is! Map || data['rosters'] is! Map) {
+        throw const FormatException('نسخة غير صالحة');
+      }
+      data['draft'] = {'values':data['values'], 'edits':data['edits']??{}};
+    }
+    return jsonEncode(_compactSource(data));
   }
 
   Future<void> _useData(Map<String, dynamic> data) async {
@@ -255,6 +306,16 @@ class _WorkspaceState extends State<_Workspace> {
 
   @override
   Widget build(BuildContext context) {
+    if (_compactState case final initial?) {
+      return CompactStudio(
+        initial: initial,
+        onSave: (raw) async {
+          await _compactStore!.write(raw);
+          _compactState = raw;
+        },
+        readBackup: _readBackup,
+      );
+    }
     final draft = _draft;
     if (draft == null) {
       return Scaffold(
