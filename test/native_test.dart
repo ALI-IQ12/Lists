@@ -130,7 +130,8 @@ void main() {
     });
     expect(p.error, isNull);
     expect(p.vacant, 0);
-    expect(p.pages.single.desks.map((d)=>d.first!.grade),[0,1,0,1,0,0,0,0,0,0]);
+    expect(p.pages.single.desks.map((d) => d.first!.grade),
+        [0, 1, 0, 1, 0, 0, 0, 0, 0, 0]);
     p.allow = true;
     p.build();
     expect(p.vacant, 5);
@@ -146,22 +147,33 @@ void main() {
     expect(p.pages.map((e) => e.group), ['class0', 'class1']);
   });
   test('a 7 + 1 split works without vacancies, including odd page sizes', () {
-    for(final per in [1,2]){
-      final plan=SeatingPlan(rolls(7),{
-        'mode':'mix','per':per,'cols':1,'sheetSize':5,
-        'picks':[null,null,null,null,'all',[0]]
+    for (final per in [1, 2]) {
+      final plan = SeatingPlan(rolls(7), {
+        'mode': 'mix',
+        'per': per,
+        'cols': 1,
+        'sheetSize': 5,
+        'picks': [
+          null,
+          null,
+          null,
+          null,
+          'all',
+          [0]
+        ]
       });
-      expect(plan.error,isNull);
-      expect(plan.pages.map((p)=>p.count),[5,3]);
-      final seats=plan.pages.expand((p)=>p.desks).expand((d)=>d).toList();
-      expect(seats.map((p)=>p!.grade),[4,5,4,4,4,4,4,4]);
-      expect(seats.map((p)=>p!.number),[1,2,3,4,5,6,7,8]);
-      expect(plan.vacant,0);
-      if(per==2)expect(plan.pages.first.desks.map((d)=>d.length),[2,2,1]);
-      plan.mixed=false;
+      expect(plan.error, isNull);
+      expect(plan.pages.map((p) => p.count), [5, 3]);
+      final seats = plan.pages.expand((p) => p.desks).expand((d) => d).toList();
+      expect(seats.map((p) => p!.grade), [4, 5, 4, 4, 4, 4, 4, 4]);
+      expect(seats.map((p) => p!.number), [1, 2, 3, 4, 5, 6, 7, 8]);
+      expect(plan.vacant, 0);
+      if (per == 2)
+        expect(plan.pages.first.desks.map((d) => d.length), [2, 2, 1]);
+      plan.mixed = false;
       plan.build();
-      expect(plan.pages.map((p)=>p.count),[5,2,1]);
-      expect(plan.vacant,0);
+      expect(plan.pages.map((p) => p.count), [5, 2, 1]);
+      expect(plan.vacant, 0);
     }
   });
   test('native PDF paints a one-column plan in either orientation', () async {
@@ -272,9 +284,9 @@ void main() {
       for (final tab in [1, 2, 3, 4, 0]) {
         await tester.tap(find.byKey(ValueKey('nav-$tab')));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull,reason:'width $width tab $tab');
-        if(tab==3)expect(find.text('معرض التصاميم'),findsOneWidget);
-        if(tab==2)expect(find.text('تخصيص الورقة'),findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'width $width tab $tab');
+        if (tab == 3) expect(find.text('معرض التصاميم'), findsOneWidget);
+        if (tab == 2) expect(find.text('تخصيص الورقة'), findsOneWidget);
         if (tab == 4) {
           expect(find.text('خارطة الجلوس'), findsOneWidget);
           expect(
@@ -291,96 +303,138 @@ void main() {
     }
     expect(saves, 3);
   });
-  test('permanent deletion clears this list across local undos only in its school',() async {
+  test(
+      'permanent deletion clears this list across local undos only in its school',
+      () async {
     sqfliteFfiInit();
-    final db=await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
-    final school=NativeStore(db,'west'),other=NativeStore(db,'east');
+    final db = await databaseFactoryFfi.openDatabase(inMemoryDatabasePath);
+    final school = NativeStore(db, 'west'), other = NativeStore(db, 'east');
     try {
       await school.open();
-      final state=nativeDraft(previous());
-      final id=state['trash'][0]['list']['id'] as String;
+      final state = nativeDraft(previous());
+      final id = state['trash'][0]['list']['id'] as String;
       await school.write(state);
       await other.write(state);
-      await school.write({...state,'selected':id,'lists':[...state['lists'],state['trash'][0]['list']],'trash':[]});
-      await school.write({...state,'trash':[]},purgeId:id);
-      final revisions=await school.revisions();
-      expect(revisions,hasLength(3));
-      for(final rev in revisions){
-        final old=(await school.read(rev))!;
-        expect(old['trash'],isEmpty);
-        expect(old['selected'],isNot(id));
-        expect((old['lists'] as List).map((l)=>l['id']),isNot(contains(id)));
-        expect(old['pupils'],state['pupils']);
+      await school.write({
+        ...state,
+        'selected': id,
+        'lists': [...state['lists'], state['trash'][0]['list']],
+        'trash': []
+      });
+      await school.write({...state, 'trash': []}, purgeId: id);
+      final revisions = await school.revisions();
+      expect(revisions, hasLength(3));
+      for (final rev in revisions) {
+        final old = (await school.read(rev))!;
+        expect(old['trash'], isEmpty);
+        expect(old['selected'], isNot(id));
+        expect((old['lists'] as List).map((l) => l['id']), isNot(contains(id)));
+        expect(old['pupils'], state['pupils']);
       }
-      expect((await other.read())!['trash'],state['trash']);
-    }finally{await db.close();}
+      expect((await other.read())!['trash'], state['trash']);
+    } finally {
+      await db.close();
+    }
   });
 
-  testWidgets('inline home choice, floating menus, print settings and confirmation of permanent deletion', (tester) async{
-    tester.view.devicePixelRatio=1;
-    tester.view.physicalSize=const Size(360,766);
+  testWidgets(
+      'inline home choice, floating menus, print settings and confirmation of permanent deletion',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 766);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final logo=(await tester.runAsync(()async{
+    final logo = (await tester.runAsync(() async {
       await PaperDesignCatalog.load();
-      final recorder=ui.PictureRecorder();
-      ui.Canvas(recorder).drawColor(Colors.white,ui.BlendMode.src);
-      final picture=recorder.endRecording();
-      final logo=await picture.toImage(10,10);
+      final recorder = ui.PictureRecorder();
+      ui.Canvas(recorder).drawColor(Colors.white, ui.BlendMode.src);
+      final picture = recorder.endRecording();
+      final logo = await picture.toImage(10, 10);
       picture.dispose();
       return logo;
     }))!;
     addTearDown(logo.dispose);
-    final templates=(jsonDecode(File('assets/templates.json').readAsStringSync()) as List).cast<RecordData>().map(Template.new).toList();
-    final data=makeApprovedStudioDraft(templates:templates,values:defaults(),edits:{},rosters:{},hasSavedDraft:false);
-    data['trash']=[{'list':<String,dynamic>{...data['lists'][0],'id':'discard-me','title':'قائمة مؤقتة'},'index':0}];
+    final templates =
+        (jsonDecode(File('assets/templates.json').readAsStringSync()) as List)
+            .cast<RecordData>()
+            .map(Template.new)
+            .toList();
+    final data = makeApprovedStudioDraft(
+        templates: templates,
+        values: defaults(),
+        edits: {},
+        rosters: {},
+        hasSavedDraft: false);
+    data['trash'] = [
+      {
+        'list': <String, dynamic>{
+          ...data['lists'][0],
+          'id': 'discard-me',
+          'title': 'قائمة مؤقتة'
+        },
+        'index': 0
+      }
+    ];
     RecordData? saved;
     await tester.pumpWidget(MaterialApp(
-      builder:(_,child)=>Directionality(textDirection:TextDirection.rtl,child:child!),
-      home:ApprovedStudio(draft:data,logo:logo,compactNavigation:true,onSave:(v)async{saved=v;})));
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: ApprovedStudio(
+            draft: data,
+            logo: logo,
+            compactNavigation: true,
+            onSave: (v) async {
+              saved = v;
+            })));
     await tester.pumpAndSettle();
-    Future<void> tap(Finder button)async{
-      expect(button,findsOneWidget);
+    Future<void> tap(Finder button) async {
+      expect(button, findsOneWidget);
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
       await tester.pumpAndSettle();
-      expect(tester.takeException(),isNull);
+      expect(tester.takeException(), isNull);
     }
-    expect(find.text('فتح قوائم الصف'),findsOneWidget);
+
+    expect(find.text('فتح قوائم الصف'), findsOneWidget);
     await tap(find.byKey(const ValueKey('home-grades')));
-    expect(find.byType(BottomSheet),findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     await tap(find.byKey(const ValueKey('home-grade-5')));
-    expect(find.text('الصف السادس الابتدائي'),findsOneWidget);
-    expect(find.text('الرياضيات'),findsOneWidget);
-    expect(saved,isNull);
+    expect(find.text('الصف السادس الابتدائي'), findsOneWidget);
+    expect(find.text('الرياضيات'), findsOneWidget);
+    expect(saved, isNull);
     await tap(find.text('فتح قوائم الصف'));
-    expect(find.text('مكتبة القوائم'),findsOneWidget);
+    expect(find.text('مكتبة القوائم'), findsOneWidget);
     await tap(find.text('كل القوائم'));
-    expect(find.byType(BottomSheet),findsNothing);
+    expect(find.byType(BottomSheet), findsNothing);
     await tap(find.text('المحذوفات'));
-    expect(find.text('استعادة'),findsOneWidget);
+    expect(find.text('استعادة'), findsOneWidget);
     await tap(find.text('حذف نهائي'));
     await tap(find.text('إلغاء'));
-    expect(data['trash'],hasLength(1));
+    expect(data['trash'], hasLength(1));
     await tap(find.text('حذف نهائي'));
     await tap(find.byKey(const ValueKey('confirm-discard')));
-    expect(saved!['trash'],isEmpty);
-    expect(data['trash'],isEmpty);
+    expect(saved!['trash'], isEmpty);
+    expect(data['trash'], isEmpty);
     await tap(find.byKey(const ValueKey('nav-2')));
-    final scroll=find.byKey(const PageStorageKey('page-2'));
-    await tester.drag(scroll,const Offset(0,-146));
+    final scroll = find.byKey(const PageStorageKey('page-2'));
+    await tester.drag(scroll, const Offset(0, -146));
     await tester.pumpAndSettle();
     await tap(find.text('الطباعة والهوامش'));
-    expect(find.text('أوراق متتابعة'),findsOneWidget);
+    expect(find.text('أوراق متتابعة'), findsOneWidget);
     await tap(find.byKey(const ValueKey('page-count-2')));
     await tap(find.text('نسختان'));
+    // Revisit the toolbar after scrolling through the expanded print panel.
+    final vertical = find.descendant(of: scroll, matching: find.byType(Scrollable)).first;
+    tester.state<ScrollableState>(vertical).position.jumpTo(0);
+    await tester.pumpAndSettle();
     await tap(find.text('الطباعة والهوامش'));
     await tap(find.text('الطباعة والهوامش'));
-    expect(find.text('أوراق متتابعة'),findsOneWidget);
-    expect(find.byType(ErrorWidget),findsNothing);
-    final list=(saved!['lists'] as List).firstWhere((l)=>l['id']==saved!['selected']);
-    expect(list['pages'],2);
-    expect(list['printCopies'],2);
+    expect(find.text('أوراق متتابعة'), findsOneWidget);
+    expect(find.byType(ErrorWidget), findsNothing);
+    final list = (saved!['lists'] as List)
+        .firstWhere((l) => l['id'] == saved!['selected']);
+    expect(list['pages'], 2);
+    expect(list['printCopies'], 2);
   });
 }
