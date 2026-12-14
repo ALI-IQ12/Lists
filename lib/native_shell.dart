@@ -52,31 +52,9 @@ extension _NativeShell on _ApprovedStudioState {
               child: Padding(padding: EdgeInsets.all(pad), child: child)));
 
   Widget cmd(String text, IconData icon, VoidCallback? onTap,
-          {Color color = Colors.white}) =>
-      FilledButton(
-          onPressed: onTap,
-          style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-              foregroundColor: color == _brand ? Colors.white : _brand,
-              backgroundColor: color,
-              side: color == Colors.white
-                  ? const BorderSide(color: _line)
-                  : color == _brand && tab == 0
-                      ? const BorderSide(color: Colors.white30)
-                      : null,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12))),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, size: 18),
-            const SizedBox(width: 5),
-            Flexible(
-                child: Text(text,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        fontSize: 12, fontWeight: FontWeight.bold)))
-          ]));
+          {Color? color, bool? active}) =>
+      _studioButton(text, onTap, icon: icon, fill: color, selected: active,
+          darkSurface: night);
 
   Widget pair(Widget first, Widget second) =>
       Row(children: [Expanded(child: first), _space, Expanded(child: second)]);
@@ -495,7 +473,8 @@ extension _NativeShell on _ApprovedStudioState {
                                   padding:
                                       const EdgeInsets.symmetric(vertical: 6),
                                   decoration: BoxDecoration(
-                                      color: tab == i ? Colors.white10 : null,
+                                      color: tab == i ? const Color(0xff30494c) : null,
+                                      border: Border.all(color: tab == i ? _orange : Colors.transparent),
                                       borderRadius: BorderRadius.circular(17)),
                                   child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -626,9 +605,9 @@ extension _NativeShell on _ApprovedStudioState {
                 icon: Icon(Icons.more_horiz, color: foreground))
           else
             Icon(selected ? Icons.check_circle : Icons.chevron_left,
-                color: selected ? _green : foreground)
+                color: selected ? (night ? _orange : _green) : foreground)
         ]),
-        color: selected && !night ? const Color(0xffe5f3ee) : null,
+        color: selected ? (night ? const Color(0xff254b50) : _mint) : null,
         pad: 10,
         tap: () => l.data['status'] == null
             ? selectNative(l, edit: true)
@@ -850,11 +829,29 @@ extension _NativeShell on _ApprovedStudioState {
   Future<void> printCenter() async {
     final group = studioListsForGrade(lists, grade);
     final chosen = {if (current != null) current!};
+    int? copies = current?.copies ?? 1;
     final command = await studioDialog<String>(
         builder: (ctx) => StatefulBuilder(
-            builder: (_, refresh) => _StudioDialog(
+            builder: (dialog, refresh) => _StudioDialog(
                     title: Text('مركز الطباعة · $grade'),
-                    content: Column(children: [
+                    content: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const Text('عدد النسخ لكل قائمة محددة',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        for (final (n, name) in [
+                          (1,'نسخة واحدة'),(2,'نسختان'),
+                          (3,(copies??0)>2 ? '${ar(copies)} نسخ' : 'عدد آخر')
+                        ]) Expanded(child: Padding(padding: const EdgeInsets.symmetric(horizontal:2),
+                          child: action(name, () async {
+                            final result = n == 3 ? await askNumber('نسخ كل قائمة', 'عدد النسخ الكاملة',
+                              math.max(3, copies??3), 3, studioMaxCopies) : n;
+                            if (result!=null && dialog.mounted) refresh(()=>copies=result);
+                          },key:ValueKey('batch-copies-$n'),active:n==3?(copies??0)>2:copies==n)))
+                      ]),
+                      const SizedBox(height: 6),
+                      action('حسب إعداد كل قائمة', ()=>refresh(()=>copies=null),active:copies==null,icon:Icons.tune),
+                      const Divider(height:18),
                       CheckboxListTile(
                           title: const Text('جميع القوائم'),
                           value:
@@ -866,7 +863,7 @@ extension _NativeShell on _ApprovedStudioState {
                       for (final l in group)
                         CheckboxListTile(
                             title: Text(l.title),
-                            subtitle: Text('${ar(l.copies)} نسخة'),
+                            subtitle: Text('${ar(copies ?? l.copies)} نسخة'),
                             value: chosen.contains(l),
                             onChanged: (v) => refresh(() {
                                   if (v == true) {
@@ -878,13 +875,13 @@ extension _NativeShell on _ApprovedStudioState {
                     ]),
                     actions: [
                       for (final item in [
-                        ('settings', 'الإعدادات'),
+                        ('settings', 'الهوامش'),
                         ('preview', 'معاينة'),
                         ('download', 'تحميل'),
                         ('print', 'طباعة')
                       ])
                         TextButton(
-                            onPressed: chosen.isEmpty
+                            onPressed: item.$1 == 'settings' ? editMargins : chosen.isEmpty
                                 ? null
                                 : () => Navigator.pop(ctx, item.$1),
                             child: Text(item.$2))
@@ -894,17 +891,11 @@ extension _NativeShell on _ApprovedStudioState {
     if (targets.isEmpty) return;
     await _catalog;
     if (!mounted) return;
-    if (command == 'settings') {
-      selectNative(targets.first);
-      await switchTab(2);
-      if (mounted) updateView(() => showTools = true);
-      return;
-    }
     if (command == 'print') {
-      await printLists(targets);
+      await printLists(targets,copies:copies);
       return;
     }
-    final pages = targets.expand(pagesFor).toList();
+    final pages = studioPrintPages(targets,size,orientation,margins,copies:copies);
     if (command == 'download') {
       await download(pages, 'قوائم الصف $grade');
     } else {
@@ -957,7 +948,7 @@ extension _NativeShell on _ApprovedStudioState {
           cmd('الأنماط', Icons.palette_outlined, () => switchTab(3)),
           cmd('الطباعة والهوامش', Icons.settings_outlined,
               () => updateView(() => showTools = !showTools),
-              color: showTools ? _mint : Colors.white)),
+              active: showTools)),
       _gap,
       if (showTools) ...[printSettings(l), _gap],
       if (locked)

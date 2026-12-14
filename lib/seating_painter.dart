@@ -21,10 +21,42 @@ class SeatingPainter extends CustomPainter {
   final Map fields;
   static const ink = Color(0xff142e32);
 
+  Size get paperSize => plan.landscape ? const Size(1123,794) : const Size(794,1123);
+  static const gap = 14.0;
+  double get columnWidth => (paperSize.width - 48 - gap*(plan.cols-1))/plan.cols;
+  double left(int col) => paperSize.width - 24 - columnWidth - col*(columnWidth+gap);
+
+  // The preview's hit targets and the PDF share the very same desk geometry.
+  Iterable<({Rect rect,Rect desk,int slot,Seat? person})> cards() sync* {
+    final step=math.min(145.0,(paperSize.height-298)/plan.gridRows);
+    final height=step-math.min(22.0,step*.14);
+    final width=(columnWidth-10)/plan.per;
+    final inset=math.min(3.0,height*.05);
+    final lanes=page.columns(plan.cols);
+    var offset=0;
+    for(final (c,lane) in lanes.indexed) {
+      final x=left(c)+5;
+      final base=<int>[];
+      for(final desk in c.isEven ? lane : lane.reversed) {
+        base.add(offset);
+        offset+=desk.length;
+      }
+      for(final (row,desk) in lane.indexed) {
+        final y=211+row*step;
+        final right=x+columnWidth-10;
+        final frame=Rect.fromLTWH(right-width*desk.length,y,width*desk.length,height);
+        for(final (j,person) in desk.indexed) {
+          final slot=c.isEven ? base[row]+j : base[lane.length-row-1]+desk.length-1-j;
+          yield (rect:Rect.fromLTWH(right-(j+1)*width,y,width,height).deflate(inset),
+              desk:frame,slot:slot,person:person);
+        }
+      }
+    }
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
-    final w = plan.landscape ? 1123.0 : 794.0,
-        h = plan.landscape ? 794.0 : 1123.0;
+    final w=paperSize.width,h=paperSize.height;
     canvas.save();
     canvas.scale(size.width / w, size.height / h);
     void box(Rect rect, Color color, [double r = 12]) {
@@ -73,54 +105,37 @@ class SeatingPainter extends CustomPainter {
     final board = Rect.fromLTWH(w * .31, 130, w * .38, 32);
     box(board, const Color(0xff28685f), 9);
     label('السبورة', board, 17, Colors.white);
-    final lanes = page.columns(plan.cols);
-    const gap = 14.0;
-    final width = (w - 48 - gap * (plan.cols - 1)) / plan.cols;
-    final step = math.min(145.0 * plan.per, (h - 298) / plan.gridRows);
-    final space = math.min(22.0, step * .14);
-    final child = (step - space) / plan.per;
-    for (final (c, lane) in lanes.indexed) {
-      final x = w - 24 - width - c * (width + gap);
+    for (var c=0;c<plan.cols;c++) {
+      final x=left(c),width=columnWidth;
       box(Rect.fromLTWH(x, 175, width, h - 255), const Color(0xfff1f5f4));
       label('العمود ${grades[c]}  ${c.isEven ? '↓' : '↑'}',
           Rect.fromLTWH(x, 175, width, 34), 16);
-      for (final (r, desk) in lane.indexed) {
-        final y = 211 + step * r;
-        final deskRect =
-            Rect.fromLTWH(x + 5, y, width - 10, child * desk.length);
-        box(deskRect, const Color(0xffbdcfcb), math.min(12, child * .18));
-        final inset = math.min(3.0, child * .05);
-        for (final (j, p) in desk.indexed) {
-          final rect = Rect.fromLTWH(x + 5, y + child * j, width - 10, child)
-              .deflate(inset);
-          final tone = p == null ? Colors.blueGrey : gradeColors[p.grade];
-          box(rect, Color.lerp(Colors.white, tone, p == null ? .03 : .12)!,
-              math.min(10, child * .16));
-          if (p == null) {
-            label('شاغر', rect, 16, Colors.blueGrey);
-            continue;
-          }
-          final tag =
-              math.min(34.0, math.min(rect.width * .19, rect.height * .53));
-          final number = Rect.fromLTWH(
-              rect.right - tag - 5, rect.center.dy - tag / 2, tag, tag);
-          box(number, tone, tag * .29);
-          label(
-              ar(p.number), number.deflate(tag * .09), tag * .61, Colors.white);
-          final tx = rect.left + 4, tw = rect.width - tag - 16;
-          label(
-              p.name,
-              Rect.fromLTWH(
-                  tx, rect.top + rect.height * .06, tw, rect.height * .49),
-              26);
-          label(
-              'الصف ${grades[p.grade]}',
-              Rect.fromLTWH(
-                  tx, rect.top + rect.height * .55, tw, rect.height * .37),
-              19,
-              tone);
-        }
+    }
+    Rect? last;
+    for(final card in cards()) {
+      final rect=card.rect, p=card.person;
+      if(card.desk!=last) {
+        box(card.desk,const Color(0xffbdcfcb),math.min(12.0,rect.height*.18));
+        last=card.desk;
       }
+      final tone = p == null ? Colors.blueGrey : gradeColors[p.grade];
+      box(rect, Color.lerp(Colors.white, tone, p == null ? .03 : .12)!,
+              math.min(10.0, rect.height * .16));
+      if (p == null) {
+        label('شاغر', rect, 16, Colors.blueGrey);
+        continue;
+      }
+      final narrow=rect.width<160;
+      final tag=math.min(34.0,math.min(rect.width*.22,rect.height*(narrow ? .26 : .53)));
+      final number=Rect.fromLTWH(narrow ? rect.center.dx-tag/2 : rect.right-tag-5,
+          narrow ? rect.top+rect.height*.045 : rect.center.dy-tag/2,tag,tag);
+      box(number,tone,tag*.29);
+      label(ar(p.number),number.deflate(tag*.09),tag*.61,Colors.white);
+      final x=rect.left+3, width=rect.width-(narrow ? 6 : tag+14);
+      final top=narrow ? number.bottom : rect.top;
+      final height=rect.bottom-top;
+      label(p.name,Rect.fromLTWH(x,top+height*.03,width,height*.52),26);
+      label('الصف ${grades[p.grade]}',Rect.fromLTWH(x,top+height*.55,width,height*.39),19,tone);
     }
     label('${ar(page.count)} تلميذًا  ·  ${ar(page.desks.length)} رحلة',
         Rect.fromLTWH(w * .54, h - 65, w * .42, 32), 18);

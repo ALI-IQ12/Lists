@@ -285,7 +285,7 @@ extension _NativeRoster on _ApprovedStudioState {
                               child: Padding(
                                   padding: const EdgeInsets.all(3),
                                   child: action('الصف $g', () => chooseGrade(g),
-                                      background: g == grade ? _dark : null)))
+                                      active: g == grade)))
                       ]),
                     _gap,
                     Container(

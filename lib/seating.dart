@@ -54,6 +54,13 @@ class SeatingPlan {
           }
       ];
     }
+    final saved = config['manual'];
+    if (saved is Map) {
+      for (final entry in saved.entries) {
+        if(entry.value is List) _manual[entry.key.toString()] =
+            (entry.value as List).whereType<String>().toList();
+      }
+    }
     build();
   }
   final List<List<RecordData>> rosters;
@@ -89,6 +96,7 @@ class SeatingPlan {
         'sheetSize': quota,
         'sector': first,
         'sheets': sheets,
+        if(_manual.isNotEmpty) 'manual': {for(final entry in _manual.entries) entry.key: List.of(entry.value)},
         'picks': [for (final s in selected) s is Set<int> ? s.toList() : s]
       };
 
@@ -102,6 +110,44 @@ class SeatingPlan {
     build();
   }
 
+  // Save identities, never duplicate names in the seating settings. An order
+  // belongs to one sheet only and must be a permutation of its current seats.
+  final _manual = <String,List<String>>{};
+  String _key(SeatingPage p) => '${p.group}:${p.index}';
+  String _id(Seat? p) => p==null ? '-' : '${p.grade}:${p.index}';
+  bool hasOrder(SeatingPage page) => _manual.containsKey(_key(page));
+  void resetOrder(SeatingPage page) { _manual.remove(_key(page)); build(); }
+  void swap(SeatingPage page, int from, int to) {
+    if (!pages.contains(page) || from==to) return;
+    final ids = page.desks.expand((d)=>d).map(_id).toList();
+    if (from<0||to<0||from>=ids.length||to>=ids.length) return;
+    final tmp = ids[from];
+    ids[from]=ids[to];
+    ids[to]=tmp;
+    _manual[_key(page)]=ids;
+    build();
+  }
+  void _restoreOrder(SeatingPage page,int start) {
+    final key = _key(page);
+    final saved = _manual[key];
+    if(saved==null) return;
+    final seats = page.desks.expand((d)=>d).toList();
+    final byId={for (final s in seats) if(s!=null) _id(s):s};
+    final people=saved.where((id)=>id!='-').toList();
+    if(saved.length!=seats.length||people.length!=byId.length||
+        people.toSet().length!=byId.length||!people.every(byId.containsKey)){
+      _manual.remove(key);
+      return;
+    }
+    var slot=0, number=start;
+    for(final desk in page.desks) {
+      for(var j=0;j<desk.length;j++) {
+        final p=byId[saved[slot++]];
+        desk[j]=p==null ? null : (grade:p.grade,index:p.index,name:p.name,number:++number);
+      }
+    }
+  }
+
   void build() {
     pages.clear();
     gridRows = 1;
@@ -112,6 +158,7 @@ class SeatingPlan {
       ..removeWhere((_, v) => v.isEmpty);
     total = groups.values.fold<int>(0, (n, l) => n + l.length);
     if (total == 0) {
+      _manual.clear();
       error = 'اختر أسماء التلاميذ أولًا';
       return;
     }
@@ -187,9 +234,12 @@ class SeatingPlan {
             positive(row?['sector'], first + pages.length),
             part.length,
             desks));
+        _restoreOrder(pages.last,cursor);
         index++;
         cursor += part.length;
       }
     }
+    final active=pages.map(_key).toSet();
+    _manual.removeWhere((key,_)=>!active.contains(key));
   }
 }

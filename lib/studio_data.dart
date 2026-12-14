@@ -672,11 +672,11 @@ List<StudioList> studioListsForGrade(
     lists.where((list) => list.grade == grade).toList();
 
 List<PaperPage> studioPrintPages(Iterable<StudioList> lists, String size,
-        String orientation, PaperMargins margins) =>
+        String orientation, PaperMargins margins, {int? copies}) =>
     [
       for (final list in lists)
         ..._repeatSheets(
-            list.pages(size, orientation, margins: margins), list.copies),
+            list.pages(size, orientation, margins: margins), copies == null ? list.copies : studioCopyCount(copies)),
     ];
 
 Iterable<PaperPage> _repeatSheets(List<PaperPage> pages, int copies) sync* {

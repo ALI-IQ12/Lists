@@ -220,6 +220,53 @@ List<RecordData> registerFor(
   return (rolls[index] as List).cast<RecordData>();
 }
 
+/// Reconnect a blank general template to its own class. Some older drafts
+/// saved an empty private roster (one placeholder row) and a capacity of one.
+/// Leave independent names, marks, locks and other sections untouched.
+void repairGeneralLists(RecordData draft, List<StudioList> lists) {
+  bool named(RecordData row) => (row['name'] ?? '').toString().trim().isNotEmpty;
+  for (final item in lists.where((l) => l.isPrimary && l.data['locked'] != true)) {
+    final original = item.rows;
+    final blank = !original.any(named);
+    if (!blank && item.data['detached'] == true) continue;
+    final index = grades.indexOf(item.grade);
+    if (index < 0) continue;
+    final shared = (draft['pupils'] as List?)?.elementAtOrNull(index) as List?;
+    final peers = lists.where((l) => !l.isPrimary && l.grade==item.grade &&
+        l.section==item.section && l.data['detached']!=true);
+    List<RecordData> source = [];
+    if (item.section.isEmpty && shared!=null) source = shared.cast<RecordData>();
+    if (!source.any(named)) {
+      for (final peer in peers) {
+        if (peer.rows.where(named).length > source.where(named).length) source = peer.rows;
+      }
+    }
+    if (!source.any(named)) continue;
+    bool compatible = true;
+    for (final (i, row) in original.indexed) {
+      for (final key in ['name','code']) {
+        final text = (row[key]??'').toString().trim();
+        if (text.isNotEmpty && (i>=source.length || text!=(source[i][key]??'').toString().trim())) {
+          compatible=false;
+          break;
+        }
+      }
+      if (!compatible) break;
+    }
+    if (!compatible) continue;
+    if (blank && (item.data['continuationCells'] as Map? ?? {}).isEmpty) {
+      item.data.remove('detached');
+    }
+    if (item.data['detached']==true) continue;
+    item.data['students'] = List.generate(math.max(original.length,source.length), (i)=><String,dynamic>{
+      if(i<original.length) ...original[i],
+      if(i<source.length) for(final k in ['name','code','gender'])
+        if(source[i].containsKey(k)) k: source[i][k],
+    });
+    if (item.data['capacity']==1 && source.length>1) item.data.remove('capacity');
+  }
+}
+
 // The permutation follows pupils, including their marks and seating choices.
 void applyRegister(RecordData draft, List<StudioList> lists, String grade,
     List<RecordData> pupils, List<int?> from) {
@@ -230,6 +277,17 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
     for (final (i, j) in from.indexed)
       if (j != null) j: i
   };
+  final manual = draft['seating']?['manual'];
+  if(manual is Map) {
+    for(final key in manual.keys.toList()) {
+      final order=manual[key];
+      if(order is! List) continue;
+      manual[key]=[for(final id in order)
+        if(id is String && id.startsWith('$g:'))
+          '$g:${indices[int.tryParse(id.substring(id.indexOf(':')+1))]??-1}'
+        else id];
+    }
+  }
   final picks = draft['seating']?['picks'];
   if (picks is List && g < picks.length && picks[g] is List) {
     picks[g] = <int>[
@@ -239,7 +297,8 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
   }
   for (final item in studioListsForGrade(lists, grade)) {
     if (item.data['detached'] == true)continue;
-    if(item.requestedPages!=null||item.data['locked']==true){
+    if((item.requestedPages!=null && (!item.isPrimary ||
+        (item.data['continuationCells'] as Map? ?? {}).isNotEmpty))||item.data['locked']==true){
       item.data['detached']=true;continue;
     }
     final rows = item.rows;
@@ -268,6 +327,8 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
       next.add(<String, dynamic>{});
     }
     item.data['students'] = next;
+    if(item.isPrimary && next.length>1 && item.data['capacity']==1) item.data.remove('capacity');
   }
   draft['pupils'][g] = pupils;
+  repairGeneralLists(draft,studioListsForGrade(lists,grade));
 }

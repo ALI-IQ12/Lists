@@ -1,0 +1,31 @@
+name: Native Android and Windows verification
+on:
+  push:
+    branches: [codex/native-dart]
+    paths: ['.github/workflows/native-check.yml']
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: '3.50.1'
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Check formatting and emit formatted sources for review
+        run: |
+          files="lib/native*.dart lib/seating*.dart lib/approved_studio_components.dart lib/choice_sheet.dart lib/studio_trash.dart lib/extra_designs.dart lib/approved_studio.dart lib/approved_studio_forms.dart lib/approved_studio_roster.dart lib/main.dart lib/studio_data.dart lib/exports.dart lib/paper_designs.dart lib/paper.dart lib/editable_word.dart lib/model.dart test/native*.dart test/studio_interface_test.dart"
+          dart format $files || true
+          tar -czf - $files | base64 -w 140 | sed 's/^/FORMATTED /'
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --reporter expanded
+        if: always()

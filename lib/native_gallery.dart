@@ -82,9 +82,7 @@ extension _NativeGallery on _ApprovedStudioState {
                                         : categories[row * 3 + col - 1],
                                     () => updateView(
                                         () => category = row * 3 + col - 1),
-                                    background: category == row * 3 + col - 1
-                                        ? _dark
-                                        : null)))
+                                    active: category == row * 3 + col - 1)))
                     ])
                 ])),
                 _gap,
@@ -114,27 +112,19 @@ extension _NativeGallery on _ApprovedStudioState {
               itemBuilder: (_, i) {
                 final design = shown[i];
                 final active = compare.contains(design.id);
-                // Cache only recently visible thumbnail layouts. Flutter's
-                // repaint boundary retains the raster while the tile is visible.
-                final key = (l, design.id);
-                final painter = _designCache.remove(key) ??
-                    PaperPreviewPainter(designPage(l, design.id), widget.logo,
-                        stamp: widget.stamp);
-                _designCache[key] = painter;
-                if (_designCache.length > 24)
-                  _designCache.remove(_designCache.keys.first);
+                final original=pagesFor(l).first;
+                final key=(original,design.id);
                 return box(
                     Column(children: [
-                      Expanded(
-                          child: Center(
-                              child: AspectRatio(
-                                  aspectRatio: painter.size.aspectRatio,
-                                  child: RepaintBoundary(
-                                      child: CustomPaint(painter: painter))))),
+                      Expanded(child:Center(child:AspectRatio(
+                        aspectRatio:physicalPaperSize(original.v).aspectRatio,
+                        child:_DesignThumbnail(key:ValueKey(key), cache:_designCache, id:key,
+                          painter:()=>PaperPreviewPainter(designPage(l,design.id),widget.logo,
+                            stamp:widget.stamp))))),
                       label(design.name,
-                          size: 12, lines: 1, color: active ? _green : null),
+                          size: 12, lines: 1, color: active ? (night ? _orange : _green) : null),
                       SizedBox(
-                          height: 35,
+                          height: 38,
                           child: Row(children: [
                             Expanded(
                                 child: action(
@@ -142,8 +132,7 @@ extension _NativeGallery on _ApprovedStudioState {
                                     l.data['locked'] == true
                                         ? null
                                         : () => applyTheme(design),
-                                    background:
-                                        design.id == l.style ? _accent : null)),
+                                    active: design.id == l.style)),
                             IconButton(
                                 key: ValueKey('compare-${design.id}'),
                                 tooltip: 'تحديد للمقارنة',
@@ -155,11 +144,11 @@ extension _NativeGallery on _ApprovedStudioState {
                                         ? Icons.check_circle
                                         : Icons.compare_outlined,
                                     size: 18,
-                                    color: active ? _green : foreground)),
+                                    color: active ? (night ? _orange : _green) : foreground)),
                           ])),
                     ]),
                     pad: 6,
-                    color: active ? _mint : null,
+                    color: active ? (night ? const Color(0xff254b50) : _mint) : null,
                     tap: () => toggleDesign(design.id));
               }))
     ]);
@@ -194,4 +183,90 @@ extension _NativeGallery on _ApprovedStudioState {
     });
     if (mounted) notify('تم تطبيق ${design.name}');
   }
+}
+
+typedef _ThumbnailKey = (PaperPage, String);
+
+/// One small raster per frame, never a grid of live, print-resolution papers.
+/// A page identity changes with its edits. Active tiles own separate handles.
+class _ThumbnailCache {
+  final _images = <_ThumbnailKey,ui.Image>{};
+  final _pending = <_DesignThumbnailState>{};
+  bool _scheduled=false;
+  ui.Image? get(_ThumbnailKey key) {
+    final image=_images.remove(key);
+    if(image==null) return null;
+    _images[key]=image;
+    return image.clone();
+  }
+  void clear() {
+    for(final image in _images.values) {image.dispose();}
+    _images.clear();
+    _pending.clear();
+  }
+  void enqueue(_DesignThumbnailState tile) {
+    _pending.add(tile);
+    _schedule();
+  }
+  void _schedule() {
+    if(_scheduled || _pending.isEmpty) return;
+    _scheduled=true;
+    WidgetsBinding.instance.scheduleFrameCallback((_){
+      _scheduled=false;
+      while(_pending.isNotEmpty){
+        final tile=_pending.first;
+        _pending.remove(tile);
+        if(!tile.mounted) continue;
+        if(Scrollable.recommendDeferredLoadingForContext(tile.context)) {
+          _pending.add(tile);
+          break;
+        }
+        final id=tile.widget.id;
+        final painter=tile.widget.painter();
+        final size=Size(224,224/painter.size.aspectRatio);
+        final recorder=ui.PictureRecorder();
+        painter.paint(Canvas(recorder),size);
+        final picture=recorder.endRecording();
+        try {
+          final result=picture.toImageSync(size.width.ceil(),size.height.ceil());
+          _images.remove(id)?.dispose();
+          _images[id]=result;
+          if(_images.length>45) _images.remove(_images.keys.first)?.dispose();
+          tile.show(result.clone());
+        } finally { picture.dispose(); }
+        break;
+      }
+      _schedule();
+    });
+  }
+}
+
+class _DesignThumbnail extends StatefulWidget {
+  const _DesignThumbnail({required super.key, required this.id, required this.cache,required this.painter});
+  final _ThumbnailKey id;
+  final _ThumbnailCache cache;
+  final PaperPreviewPainter Function() painter;
+  @override
+  State<_DesignThumbnail> createState()=>_DesignThumbnailState();
+}
+
+class _DesignThumbnailState extends State<_DesignThumbnail> {
+  ui.Image? _image;
+  @override
+  void initState() {
+    super.initState();
+    _image=widget.cache.get(widget.id);
+    if(_image==null) widget.cache.enqueue(this);
+  }
+  void show(ui.Image value) => setState(()=>_image=value);
+  @override
+  void dispose() {
+    widget.cache._pending.remove(this);
+    _image?.dispose();
+    super.dispose();
+  }
+  @override
+  Widget build(BuildContext context)=> _image==null
+      ? const ColoredBox(color:_cream,child:Center(child:Icon(Icons.description_outlined,color:_line)))
+      : RawImage(image:_image,fit:BoxFit.fill,filterQuality:FilterQuality.low);
 }

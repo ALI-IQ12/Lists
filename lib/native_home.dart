@@ -294,6 +294,60 @@ extension _NativeHome on _ApprovedStudioState {
                 }))));
   }
 
+  Widget selectedPaper(int active) {
+    final name = grades[active];
+    final choices = studioListsForGrade(lists,name);
+    if (choices.isEmpty) return box(label('لا توجد قوائم للصف $name'));
+    final item = choices.where((l)=>l.id==selected).firstOrNull ??
+        choices.where((l)=>l.id==rememberedLists['$name|subject']).firstOrNull ??
+        choices.first;
+    final pages = pagesFor(item);
+    final painter = PaperPreviewPainter(pages.first,widget.logo,stamp:widget.stamp);
+    return box(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      PopupMenuButton<StudioList>(
+        key: const ValueKey('home-list'),
+        tooltip:'اختيار قائمة الصف',
+        position:PopupMenuPosition.under,
+        color:surface,
+        surfaceTintColor:Colors.transparent,
+        shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),
+        onSelected:(l) {selectNative(l);},
+        itemBuilder:(_)=>[
+          for(final l in choices)
+            PopupMenuItem(value:l, child:Semantics(selected:l==item,child:Row(children:[
+              subject(l,size:30), _space,
+              Expanded(child:label(l.title+(l.section.isEmpty?'':' · ${l.section}'))),
+              if(l==item) Icon(Icons.check_circle_rounded,color:night?_orange:_green,size:18)
+            ])))
+        ],
+        child:Row(children:[
+          subject(item,size:37),_space,
+          Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            label('قائمة ${item.title}',size:15),
+            label(['الصف $name',if(item.section.isNotEmpty) 'شعبة ${item.section}',
+              'الورقة ١ من ${ar(pages.length)}'].join(' · '),
+              size:11,bold:false,color:night?Colors.white70:_muted),
+          ])),
+          Icon(Icons.expand_more_rounded,color:night?_orange:_green)
+        ])),
+      _gap,
+      Center(child:ConstrainedBox(constraints:const BoxConstraints(maxWidth:560),
+        child:Semantics(button:true,label:'معاينة قائمة ${item.title}',
+          child:GestureDetector(
+            key:ValueKey('home-preview-${item.id}'),
+            onTap:()=>preview(pages),
+            child:DecoratedBox(decoration:BoxDecoration(border:Border.all(color:_line)),
+              child:Padding(padding:const EdgeInsets.all(1),
+                child:AspectRatio(aspectRatio:painter.size.aspectRatio,
+                  child:RepaintBoundary(child:CustomPaint(painter:painter))))))))),
+      _gap,
+      pair(cmd(item.data['locked']==true?'فتح القائمة':'تحرير القائمة',
+            item.data['locked']==true?Icons.lock_outline:Icons.edit_outlined,
+            ()=>selectNative(item,edit:true),color:_brand),
+           cmd('تكبير المعاينة',Icons.fullscreen,()=>preview(pages))),
+    ]));
+  }
+
   Widget homePage() {
     final exam = draft['examFile'] as Map? ?? current?.data ?? {};
     final school = (exam['school'] ?? '').toString().trim();
@@ -351,6 +405,8 @@ extension _NativeHome on _ApprovedStudioState {
                     gradeSelector(active),
                     _gap,
                     gradeCard(active),
+                    _gap,
+                    selectedPaper(active),
                     const SizedBox(height: 18),
                     Wrap(
                         alignment: WrapAlignment.center,
