@@ -67,6 +67,12 @@ jobs:
           if [[ ! -f "$sdk_root/platforms/android-36/android.jar" ]]; then
             sdkmanager --install 'platforms;android-36'
           fi
+      - name: Verify previous Android signing certificate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v17.2.0 --pattern 'Qawaemi-v17.2.0.apk' --dir "$RUNNER_TEMP"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$RUNNER_TEMP/Qawaemi-v17.2.0.apk"
       - name: Static analysis
         run: flutter analyze --no-fatal-infos
       - name: Run tests
@@ -76,7 +82,7 @@ jobs:
       - name: Check signed package
         run: |
           apk=build/app/outputs/flutter-apk/app-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs --verbose "$apk"
           unzip -tq "$apk"
           unzip -p "$apk" assets/flutter_assets/assets/studio/seating.js | cmp - assets/studio/seating.js
           cp "$apk" Qawaemi-Compact.apk
