@@ -1,0 +1,138 @@
+name: Compact studio Android verification
+on:
+  push:
+    branches: [codex/compact-studio-seating]
+    paths: ['.github/workflows/compact-apk.yml']
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: '3.50.1'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test/compact_studio_test.cjs
+      - name: Set up Java 21 for Android lint
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Prepare native Android project
+        run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          bash tool/prepare_android.sh
+      - name: Resolve dependencies
+        run: |
+          flutter pub get
+          flutter pub deps --style=compact
+      - name: Align file_picker Android compile SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PYTHON'
+          import json, re
+          from pathlib import Path
+          from urllib.parse import urljoin, urlsplit, unquote
+          config = Path('.dart_tool/package_config.json').resolve()
+          packages = json.loads(config.read_text(encoding='utf-8'))['packages']
+          package = next(p for p in packages if p['name'] == 'file_picker')
+          uri = urlsplit(urljoin(config.as_uri(), package['rootUri']))
+          if uri.scheme != 'file':
+              raise SystemExit('Expected a local file_picker package')
+          gradle = Path(unquote(uri.path)) / 'android' / 'build.gradle'
+          text = gradle.read_text(encoding='utf-8')
+          pattern = r'(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(34|35)(?=\s*(?:$|//))'
+          updated, count = re.subn(pattern, lambda m: m.group(1) + '36', text)
+          if count == 1:
+              gradle.write_text(updated, encoding='utf-8')
+              print(f'Updated {gradle}: compileSdk = 36')
+          elif count == 0 and re.search(r'(?m)^\s*compileSdk(?:Version)?\s*(?:=\s*)?(?:3[6-9]|[4-9][0-9])(?=\s*(?:$|//))', text):
+              print('file_picker already uses Android API 36 or newer')
+          else:
+              raise SystemExit(f'Unexpected file_picker Gradle configuration: {gradle}')
+          PYTHON
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -z "$sdk_root" ]]; then
+            echo 'Android SDK directory not found' >&2
+            exit 1
+          fi
+          if [[ ! -f "$sdk_root/platforms/android-36/android.jar" ]]; then
+            sdkmanager --install 'platforms;android-36'
+          fi
+      - name: Static analysis
+        run: flutter analyze --no-fatal-infos
+      - name: Run tests
+        run: flutter test
+      - name: Build release APK
+        run: flutter build apk --release
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: qawaemi-android-apk
+          path: ${{ steps.source.outputs.root }}/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    name: Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version from Flutter project
+        id: version
+        shell: pwsh
+        run: |
+          $spec = Get-Content pubspec.yaml -Raw
+          if ($spec -notmatch '(?m)^version:\s+([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+\s*$') {
+            throw 'Expected a numeric version and build number in pubspec.yaml'
+          }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - name: Install verified Flutter SDK for Windows
+        shell: pwsh
+        run: |
+          $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+          $manifest = Invoke-RestMethod "$base/releases_windows.json"
+          $sdk = $manifest.releases | Where-Object {
+            $_.channel -eq 'stable' -and $_.version -eq $env:FLUTTER_VERSION -and
+            $_.archive -eq "stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip"
+          } | Select-Object -First 1
+          if (!$sdk) { throw "Flutter $env:FLUTTER_VERSION for Windows x64 not found" }
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter.zip'
+          curl.exe --fail --location --retry 3 --output $zip "$base/$($sdk.archive)"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne $sdk.sha256) {
+            throw 'Flutter SDK download or SHA-256 verification failed.'
+          }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK extraction failed.' }
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+      - name: Build Windows application
+        run: flutter build windows --release
+      - name: Package standalone installer
+        run: ./tool/package_windows.ps1 -Version '${{ steps.version.outputs.version }}'
+      - name: Install and launch the packaged app
+        run: ./tool/test_windows_installer.ps1 -Version '${{ steps.version.outputs.version }}'
+      - name: Check signed package
+        run: |
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$apk"
+          unzip -tq "$apk"
+          unzip -p "$apk" assets/flutter_assets/assets/studio/seating.js | cmp - assets/studio/seating.js
+          cp "$apk" Qawaemi-Compact.apk
+          sha256sum Qawaemi-Compact.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Qawaemi-Compact-Android
+          path: Qawaemi-Compact.apk
+          if-no-files-found: error
+          retention-days: 14
