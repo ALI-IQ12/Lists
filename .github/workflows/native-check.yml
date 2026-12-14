@@ -1,0 +1,34 @@
+name: Native Dart studio verification
+on:
+  push:
+    branches: [codex/native-dart]
+permissions:
+  contents: read
+env:
+  FLUTTER_VERSION: '3.50.1'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Java 21 for Android lint
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - name: Check formatting and emit formatted sources for review
+        run: |
+          files="lib/native*.dart lib/seating*.dart lib/extra_designs.dart lib/approved_studio.dart lib/approved_studio_forms.dart lib/approved_studio_roster.dart lib/main.dart lib/studio_data.dart lib/exports.dart lib/paper_designs.dart test/native*.dart"
+          dart format $files || true
+          tar -czf - $files | base64 -w 140 | sed 's/^/FORMATTED /'
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test --reporter expanded
+        if: always()

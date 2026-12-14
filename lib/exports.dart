@@ -62,6 +62,11 @@ Future<_Sheet> _renderSheet(PdfDocument document, PaperPage page, ui.Image logo,
   final rules = <PaperRule>[];
   PaperPainter(page, logo, stamp: stamp, pdfRules: rules).paint(canvas, size);
   final picture = recorder.endRecording();
+  final image=await _compressPicture(document, picture,width,height);
+  return (image:image,rules:rules);
+}
+
+Future<PdfImage> _compressPicture(PdfDocument document,ui.Picture picture,int width,int height) async{
   final image = _SheetImage(document, width, height);
   final sink = io.ZLibEncoder().startChunkedConversion(
       ByteConversionSink.withCallback(image.buf.putBytes));
@@ -103,7 +108,22 @@ Future<_Sheet> _renderSheet(PdfDocument document, PaperPage page, ui.Image logo,
     picture.dispose();
     sink.close();
   }
-  return (image: image, rules: rules);
+  return image;
+}
+
+Future<Uint8List> makeSeatingPdf(bool landscape,int count,void Function(int,ui.Canvas,ui.Size) draw) async{
+  final format=landscape?PdfPageFormat.a4.landscape:PdfPageFormat.a4;
+  final dimensions=ui.Size(format.width,format.height);
+  final doc=PdfDocument();
+  const scale=3.0;
+  for(var i=0;i<count;i++){
+    final recorder=ui.PictureRecorder();
+    draw(i,ui.Canvas(recorder)..scale(scale),dimensions);
+    final image=await _compressPicture(doc,recorder.endRecording(),(dimensions.width*scale).ceil(),(dimensions.height*scale).ceil());
+    PdfPage(doc,pageFormat:format).getGraphics().drawImage(image,0,0,format.width,format.height);
+    await Future<void>.delayed(Duration.zero);
+  }
+  return doc.save();
 }
 
 Future<Uint8List> makePdf(

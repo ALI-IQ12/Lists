@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
+part 'extra_designs.dart';
+
 class PaperTone {
   const PaperTone(this.fill, this.ink, [this.rule = const ui.Color(0)]);
 
@@ -148,6 +150,10 @@ class PaperDesignCatalog {
         } finally {
           codec.dispose();
         }
+      }
+      for(var i=0;i<_palettes.length;i++){
+        final design=await _extraDesign(json.first as Map<String,dynamic>,i);
+        designs[design.id]=design;
       }
     } catch (_) {
       for (final design in designs.values) {

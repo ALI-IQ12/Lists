@@ -93,10 +93,10 @@ void main() {
         'جيد');
   });
 
-  test('all 30 design assets load and produce distinct native paper renders',
+  test('all 45 design assets load and produce distinct native paper renders',
       () async {
     await PaperDesignCatalog.load();
-    expect(PaperDesignCatalog.all, hasLength(30));
+    expect(PaperDesignCatalog.all, hasLength(45));
     final bytes = await rootBundle.load('assets/logo.png');
     final codec = await ui.instantiateImageCodec(
         bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes));
@@ -125,6 +125,6 @@ void main() {
     } finally {
       logo.dispose();
     }
-    expect(outputs, hasLength(30));
+    expect(outputs, hasLength(45));
   });
 }

@@ -23,8 +23,6 @@ jobs:
           exit 1
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Test the compact studio and seating plans
-        run: node test/compact_studio_test.cjs
       - name: Resolve Flutter project (source files or uploaded ZIP)
         id: source
         shell: bash

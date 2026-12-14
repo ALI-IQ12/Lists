@@ -308,7 +308,18 @@ extension ApprovedStudioForms on _ApprovedStudioState {
               ],
             ));
     if (mounted && result == true)
-      await change(() => list.setCell(row, col, value));
+      await change(() {
+        final key=list.columns[col]['key'];
+        if(widget.compactNavigation && (key=='name'||key=='code') && list.data['detached']!=true && list.requestedPages==null){
+          final group=registerFor(draft,lists,list.grade);
+          final updated=[for(final person in group)<String,dynamic>{...person}];
+          while(updated.length<=row){updated.add({'name':'','code':''});}
+          updated[row][key]=value.trim();
+          applyRegister(draft,lists,list.grade,updated,[for(int i=0;i<updated.length;i++)i<group.length?i:null]);
+        }else{
+          list.setCell(row,col,value);
+        }
+      });
   }
 
   Future<void> editList([StudioList? list]) async {
@@ -699,6 +710,11 @@ extension ApprovedStudioForms on _ApprovedStudioState {
       });
       target.resize(total);
       if (creating) {
+        if(widget.compactNavigation){
+          final group=registerFor(draft,lists,chosenGrade);
+          while(target.rows.length<group.length){target.rows.add(<String,dynamic>{});}
+          for(final (i,p) in group.indexed){target.rows[i].addAll(p);}
+        }
         final index = after?.isNotEmpty == true
             ? lists.indexWhere((item) => item.id == after) + 1
             : lists.indexWhere((item) => item.grade == chosenGrade);
@@ -723,8 +739,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
         '';
   }
 
-  Future<void> assignTeachers() async {
-    final selectedGrade = grade;
+  Future<void> assignTeachers([String? target]) async {
+    final selectedGrade = target??grade;
     final items = studioListsForGrade(lists, selectedGrade)
         .where((list) => !list.isPrimary)
         .toList();
@@ -801,8 +817,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
   String advisorFor(String grade) =>
       (draft['gradeAdvisors'] as Map?)?[grade]?.toString() ?? '';
 
-  Future<void> assignAdvisor() async {
-    final selectedGrade = grade;
+  Future<void> assignAdvisor([String? target]) async {
+    final selectedGrade = target??grade;
     final items = studioListsForGrade(lists, selectedGrade)
         .where((list) => list.isPrimary);
     var name = hasAdvisor(selectedGrade)

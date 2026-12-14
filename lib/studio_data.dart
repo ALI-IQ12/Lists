@@ -206,7 +206,7 @@ class StudioList {
   String get grade =>
       norm(text('grade').replaceFirst(RegExp(r'\s+الابتدائي$'), ''));
   String get section => text('section').trim();
-  bool get isPrimary =>
+  bool get isPrimary => data['general']==true ||
       norm(text('sourceTitle')) == 'النتائج العامة' ||
       norm(title) == 'النتائج العامة';
   String get style => text('paperStyle');
@@ -638,12 +638,12 @@ class StudioList {
       'spacious' => .79,
       _ => 1.0
     };
-    final capacity = (29 *
+    final capacity = (data['capacity'] as int?)?.clamp(1, 200) ?? (29 *
             (orientation == 'landscape' ? .65 : 1) *
             (size == 'A3' ? 1.4 : 1) *
             density)
         .floor();
-    final sheets = makePages(current, values, edits, capacity: capacity);
+    final sheets = rows.length<=200?makePages(current, values, edits, capacity: capacity):List.generate((rows.length/capacity).ceil(),(i)=>PaperPage(current,values,edits,false,i*capacity,math.min((i+1)*capacity,rows.length),i,(rows.length/capacity).ceil(),const []));
     return sheets.length == 1
         ? sheets
         : [

@@ -12,12 +12,10 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
 import 'app_files.dart';
-import 'compact_data.dart';
-import 'compact_store.dart';
-import 'compact_studio.dart';
+import 'native_store.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'approved_studio.dart';
 import 'model.dart';
-import 'paper_designs.dart';
 import 'studio_data.dart';
 
 part 'choice_sheet.dart';
@@ -63,21 +61,6 @@ class _Store {
           row['k'] as String: jsonDecode(row['v'] as String),
       };
 
-  Future<void> write(String key, Object value) async {
-    await _db.insert('data', {'k': key, 'v': jsonEncode(value)},
-        conflictAlgorithm: ConflictAlgorithm.replace);
-  }
-
-  Future<void> restore(Map<String, dynamic> values) async {
-    await _db.transaction((transaction) async {
-      final batch = transaction.batch();
-      for (final entry in values.entries) {
-        batch.insert('data', {'k': entry.key, 'v': jsonEncode(entry.value)},
-            conflictAlgorithm: ConflictAlgorithm.replace);
-      }
-      await batch.commit(noResult: true);
-    });
-  }
 }
 
 class _Workspace extends StatefulWidget {
@@ -92,14 +75,9 @@ class _WorkspaceState extends State<_Workspace> {
   late final List<Template> _originals;
   ui.Image? _logo, _stamp;
   Map<String, dynamic>? _draft;
-  String _school = 'default';
-  bool _failed = false;
-  int _revision = 0;
-
-  CompactStore? _compactStore;
-  String? _compactState;
-
-  String get _draftKey => 'approved-studio/$_school';
+  late NativeStore _native;
+  bool _failed=false;
+  int _revision=0;
 
   @override
   void initState() {
@@ -123,30 +101,19 @@ class _WorkspaceState extends State<_Workspace> {
               as List;
       _originals = raw.cast<Map<String, dynamic>>().map(Template.new).toList();
       await _store.open();
-      final data = await _store.readAll();
-      if (Platform.isAndroid || Platform.isWindows) {
-        final workspace = data['workspace'] as Map? ?? {};
-        _school = workspace['activeSchool'] as String? ?? 'default';
-        final store = CompactStore(_store._db, _school);
-        final state = await store.read();
-        if (mounted) {
-          setState(() {
-            _compactStore = store;
-            _compactState = state ?? jsonEncode(_compactSource(data));
-          });
-        }
-        return;
+      final row=await _store._db.query('data',columns:['v'],where:'k=?',whereArgs:['workspace']);
+      final workspace=row.isEmpty?<String,dynamic>{}:jsonDecode(row.first['v'] as String) as Map<String,dynamic>;
+      final school=workspace['activeSchool'] as String? ?? 'default';
+      _native=NativeStore(_store._db,school);
+      await _native.open();
+      var draft=await _native.read()??await _native.migrateCompact();
+      if(draft==null){
+        final data=await _store.readAll();
+        draft=(data['approved-studio/$school'] as Map<String,dynamic>?)??_legacyDraft(data,workspace);
+        if(workspace['stamp']!=null) draft['schoolIdentity']={'stamp':workspace['stamp']};
+        await _native.write(draft);
       }
-      final artwork = await rootBundle.load('assets/logo.png');
-      final logo = await _decode(artwork.buffer
-          .asUint8List(artwork.offsetInBytes, artwork.lengthInBytes));
-      if (!mounted) {
-        logo.dispose();
-        return;
-      }
-      _logo = logo;
-      await PaperDesignCatalog.load();
-      await _useData(data);
+      await _useDraft(draft);
     } catch (_) {
       if (mounted) setState(() => _failed = true);
     }
@@ -190,132 +157,50 @@ class _WorkspaceState extends State<_Workspace> {
     );
   }
 
-  StudioJson _compactSource(StudioJson data) {
-    final workspace = data['workspace'] as Map? ?? {};
-    final school = workspace['activeSchool'] ?? 'default';
-    final source = data['approved-studio/$school'] ?? data['approvedStudio'];
-    return compactSource(
-        source is StudioJson && source['lists'] is List
-            ? source : _legacyDraft(data, workspace),
-        stamp: workspace['stamp'] as String?);
-  }
-
-  String _readBackup(Uint8List bytes) {
-    final backup = jsonDecode(utf8.decode(bytes)) as StudioJson;
-    if (backup['version'] == 18 && backup['lists'] is List) {
-      return jsonEncode(backup);
+  Future<void> _useDraft(Map<String,dynamic> draft) async {
+    Future<ui.Image?> readArt(String key) async {
+      final value=draft['schoolIdentity']?[key];
+      if(value is! String || value.isEmpty)return null;
+      try{return await _decode(base64Decode(value.split(',').last));}catch(_){return null;}
     }
-    final data = (backup['database'] ?? backup) as StudioJson;
-    final workspace = data['workspace'] as Map? ?? {};
-    final school = workspace['activeSchool'] ?? 'default';
-    final studio = data['approved-studio/$school'] ?? data['approvedStudio'];
-    if (studio != null && (studio is! Map || studio['lists'] is! List)) {
-      throw const FormatException('نسخة غير صالحة');
-    }
-    if (studio == null && data['draft'] is! Map) {
-      if (data['values'] is! Map || data['rosters'] is! Map) {
-        throw const FormatException('نسخة غير صالحة');
-      }
-      data['draft'] = {'values':data['values'], 'edits':data['edits']??{}};
-    }
-    return jsonEncode(_compactSource(data));
-  }
-
-  Future<void> _useData(Map<String, dynamic> data) async {
-    final workspace = data['workspace'] as Map? ?? {};
-    final school = workspace['activeSchool'] as String? ?? 'default';
-    final saved = data['approved-studio/$school'];
-    final draft = saved is Map<String, dynamic> && saved['lists'] is List
-        ? saved
-        : _legacyDraft(data, workspace);
-    ui.Image? stamp;
-    if (workspace['stamp'] case final String encoded when encoded.isNotEmpty) {
-      try {
-        stamp = await _decode(base64Decode(encoded));
-      } on Exception {/* A damaged stamp does not block opening the lists. */}
-    }
-    if (!mounted) {
-      stamp?.dispose();
-      return;
-    }
-    _stamp?.dispose();
-    setState(() {
-      _school = school;
-      _draft = draft;
-      _stamp = stamp;
+    final stamp=await readArt('stamp');
+    final logo=await readArt('logo')??await _decode((await rootBundle.load('assets/logo.png')).buffer.asUint8List());
+    if(!mounted){logo.dispose();stamp?.dispose();return;}
+    final oldLogo=_logo,oldStamp=_stamp;
+    setState((){
+      _draft=draft;
+      _logo=logo;
+      _stamp=stamp;
       _revision++;
     });
+    WidgetsBinding.instance.addPostFrameCallback((_){oldLogo?.dispose();oldStamp?.dispose();});
   }
 
-  Future<bool> _backup() async {
-    final data = await _store.readAll()
-      ..[_draftKey] = _draft;
-    final legacy = data['draft'] as Map? ?? {};
-    final bytes = utf8.encode(jsonEncode({
-      'version': 17,
-      'database': data,
-      'approvedStudio': _draft,
-      'workspace': data['workspace'] ?? {},
-      'values': legacy['values'] ?? {},
-      'edits': legacy['edits'] ?? {},
-      'rosters': data['rosters'] ?? {},
-      'archive': data['archive'] ?? [],
-    }));
-    return saveAppFile('قوائمي-نسخة-احتياطية.json', 'application/json', bytes);
+  Future<bool> _backup() async{
+    await _native.idle;
+    final bytes=await compute(encodeBackup,_draft!);
+    return saveAppFile('قوائمي-نسخة-احتياطية.json','application/json',bytes);
   }
 
-  Future<bool> _restore() async {
-    final selection = await FilePicker.platform.pickFiles(
-        type: FileType.custom, allowedExtensions: ['json'], withData: true);
-    final bytes = selection?.files.single.bytes;
-    if (bytes == null || !mounted) return false;
-    final backup = jsonDecode(utf8.decode(bytes));
-    if (backup is! Map<String, dynamic>)
-      throw const FormatException('نسخة غير صالحة');
-    final Map<String, dynamic> restored;
-    if (backup['database'] case final Map<String, dynamic> database) {
-      final workspace = database['workspace'] as Map? ?? {};
-      final school = workspace['activeSchool'] ?? 'default';
-      final studio = database['approved-studio/$school'];
-      if (studio is! Map || studio['lists'] is! List)
-        throw const FormatException('نسخة غير صالحة');
-      restored = database;
-    } else {
-      if (backup['values'] is! Map || backup['rosters'] is! Map)
-        throw const FormatException('نسخة غير صالحة');
-      final workspace = backup['workspace'] as Map? ?? {};
-      final school = workspace['activeSchool'] ?? 'default';
-      final studio = backup['approvedStudio'];
-      restored = {
-        'workspace': workspace,
-        'draft': {'values': backup['values'], 'edits': backup['edits'] ?? {}},
-        'rosters': backup['rosters'],
-        'archive': backup['archive'] ?? [],
-        if (studio is Map && studio['lists'] is List)
-          'approved-studio/$school': studio,
-      };
-    }
-    final workspace = restored['workspace'] as Map? ?? {};
-    final school = workspace['activeSchool'] ?? 'default';
-    restored.putIfAbsent(
-        'approved-studio/$school', () => _legacyDraft(restored, workspace));
-    await _store.restore(restored);
-    await _useData(restored);
+  Future<bool> _restore() async{
+    final result=await FilePicker.platform.pickFiles(type:FileType.custom,allowedExtensions:['json'],withData:true);
+    final bytes=result?.files.single.bytes;
+    if(bytes==null || !mounted)return false;
+    final value=await compute(decodeBackup,bytes);
+    await _native.write(value);
+    await _useDraft(value);
     return true;
+  }
+
+  Future<void> _restoreRevision(int revision) async{
+    final data=await _native.read(revision);
+    if(data==null)throw const FormatException();
+    await _native.write(data);
+    await _useDraft(data);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_compactState case final initial?) {
-      return CompactStudio(
-        initial: initial,
-        onSave: (raw) async {
-          await _compactStore!.write(raw);
-          _compactState = raw;
-        },
-        readBackup: _readBackup,
-      );
-    }
     final draft = _draft;
     if (draft == null) {
       return Scaffold(
@@ -324,16 +209,22 @@ class _WorkspaceState extends State<_Workspace> {
                   ? const Text('تعذّر فتح بيانات التطبيق')
                   : const CircularProgressIndicator()));
     }
-    final key = _draftKey;
+
     return ApprovedStudio(
       key: ValueKey(_revision),
       draft: draft,
+      compactNavigation: true,
+      revisions: _native.revisions,
+      restoreRevision: _restoreRevision,
+      reload: _useDraft,
+      waitForSave: ()=>_native.idle,
       logo: _logo!,
       originalTemplates: _originals,
       stamp: _stamp,
       onSave: (draft) async {
-        await _store.write(key, draft);
-        if (_draftKey == key) _draft = draft;
+        final rev=_revision;
+        await _native.write(draft);
+        if(_revision==rev)_draft=draft;
       },
       onBackup: _backup,
       onRestore: _restore,

@@ -11,6 +11,9 @@ import 'package:printing/printing.dart';
 import 'app_files.dart';
 import 'exports.dart';
 import 'model.dart';
+import 'native_data.dart';
+import 'seating.dart';
+import 'seating_painter.dart';
 import 'paper.dart';
 import 'paper_designs.dart';
 import 'roster_excel.dart';
@@ -19,6 +22,10 @@ import 'studio_data.dart';
 import 'studio_interface.dart';
 import 'studio_trash.dart';
 
+part 'native_shell.dart';
+part 'native_roster.dart';
+part 'native_seating.dart';
+part 'native_gallery.dart';
 part 'approved_studio_forms.dart';
 part 'approved_studio_exam.dart';
 part 'approved_studio_components.dart';
@@ -94,9 +101,19 @@ class ApprovedStudio extends StatefulWidget {
     this.onBackup,
     this.onRestore,
     this.stamp,
+    this.compactNavigation=false,
+    this.revisions,
+    this.restoreRevision,
+    this.reload,
+    this.waitForSave,
     this.originalTemplates = const [],
   });
 
+  final bool compactNavigation;
+  final Future<List<int>> Function()? revisions;
+  final Future<void> Function(int)? restoreRevision;
+  final Future<void> Function(RecordData)? reload;
+  final Future<void> Function()? waitForSave;
   final Map<String, dynamic> draft;
   final ui.Image logo;
   final ui.Image? stamp;
@@ -117,6 +134,37 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   String? selected;
   int pageIndex = 0;
   bool table = false;
+  int tab=0,category=-1;
+  String query='',filter='الكل',studentQuery='',designQuery='';
+  bool showTools=false;
+  final compare=<String>{};
+  final _pageCache=<StudioList,List<PaperPage>>{};
+  late final Future<void> _catalog=PaperDesignCatalog.load();
+  int get gradeIndex=>math.max(0,grades.indexOf(grade));
+  List<RecordData> get pupils=>registerFor(draft,lists,grade);
+  Future<void> switchTab(int next)async{
+    if(next==2||next==3){
+      try{await _catalog;}catch(_){if(mounted)notify('تعذّر فتح التصاميم');return;}
+    }
+    if(!mounted)return;
+    setState((){tab=next;showTools=false;});
+    FocusManager.instance.primaryFocus?.unfocus();
+  }
+  void updateView(VoidCallback fn)=>setState(fn);
+  void selectNative(StudioList list,{bool edit=false}){
+    setState((){
+      grade=list.grade;generalOnly=list.isPrimary;selected=list.id;
+      rememberedLists[scope]=selected!;
+      allGrade=false;pageIndex=0;table=false;compare.clear();
+    });
+    if(edit)switchTab(2);
+  }
+  void chooseGrade(String next){
+    final options=studioListsForGrade(lists,next);
+    final match=options.where((l)=>l.id==rememberedLists['$next|subject']).firstOrNull??options.firstOrNull;
+    if(match!=null)selectNative(match);
+    setState((){grade=next;studentQuery='';query='';});
+  }
   late bool generalOnly;
   // Batch output is a temporary view, never a list id in the saved draft.
   bool allGrade = false;
@@ -129,7 +177,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void initState() {
     super.initState();
-    draft = jsonDecode(jsonEncode(widget.draft)) as Map<String, dynamic>;
+    draft = widget.compactNavigation ? widget.draft : jsonDecode(jsonEncode(widget.draft)) as Map<String, dynamic>;
     migrateStudioPrintSettings(draft);
     lists = (draft['lists'] as List)
         .cast<Map<String, dynamic>>()
@@ -160,7 +208,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
       PaperMargins.fromMap(draft['printMargins'] as Map?);
 
   List<PaperPage> pagesFor(StudioList list) =>
-      list.pages(size, orientation, margins: margins);
+      widget.compactNavigation?_pageCache.putIfAbsent(list,()=>list.pages(size,orientation,margins:margins)):list.pages(size,orientation,margins:margins);
 
   void focusEditor() {
     if (editorAnchor.currentContext case final section?) {
@@ -177,6 +225,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   }
 
   Future<bool> change(VoidCallback update) async {
+    _pageCache.clear();
     setState(update);
     if (current case final list?) rememberedLists[scope] = list.id;
     try {
@@ -272,6 +321,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   Future<void> printLists(List<StudioList> items, {String? title}) async {
     if (items.isEmpty) return;
     await runDocumentJob('إعداد الطباعة', 'تعذّر إعداد الطباعة', () async {
+      await _catalog;
       final pages = studioPrintPages(items, size, orientation, margins);
       final pdf = await makeStudioPdf(pages);
       if (!mounted) return;
@@ -635,7 +685,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
         final painter =
             PaperPreviewPainter(page, widget.logo, stamp: widget.stamp);
         final ratio = painter.size.aspectRatio;
-        final width = MediaQuery.sizeOf(context).width >= 960
+        final width = widget.compactNavigation?math.min(constraints.maxWidth-20,ratio>1?850.0:520.0):MediaQuery.sizeOf(context).width >= 960
             ? math.min(constraints.maxWidth - 32, ratio > 1 ? 740.0 : 470.0)
             : math.min(constraints.maxWidth * .75, ratio > 1 ? 302.0 : 246.0);
         final dimensions = Size(width, width / ratio);
@@ -649,7 +699,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 child: Semantics(
                   label: 'معاينة ورقة الامتحان',
                   child: GestureDetector(
-                    onTapUp: allGrade
+                    onTapUp: allGrade || list.data['locked']==true
                         ? null
                         : (event) {
                             final hit =
@@ -808,6 +858,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   @override
   Widget build(BuildContext context) {
+    if(widget.compactNavigation)return nativeScaffold();
     var list = current;
     List<PaperPage>? pages;
     if (allGrade) {
