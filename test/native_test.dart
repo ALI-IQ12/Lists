@@ -429,7 +429,7 @@ void main() {
     expect(find.text('٢ نسخة'), findsNWidgets(2));
     await tap(find.text('معاينة'));
     await tester.pumpAndSettle();
-    expect(find.byType(FullPaperPreview),findsOneWidget);
+    expect(find.byType(FullPaperPreview), findsOneWidget);
     expect(tester.widget<FullPaperPreview>(find.byType(FullPaperPreview)).pages,
         hasLength(8));
     await tester.pageBack();
@@ -451,8 +451,10 @@ void main() {
     }
     expect(centers.first.dx, greaterThan(centers[2].dx));
     await tap(find.byTooltip('تكبير'));
-    final from = tester.getCenter(key('seat-0'));
-    final to = tester.getCenter(key('seat-1'));
+    Finder zoomSeat(int slot) => find.descendant(
+        of: find.byType(InteractiveViewer), matching: key('seat-$slot'));
+    final from = tester.getCenter(zoomSeat(0));
+    final to = tester.getCenter(zoomSeat(1));
     expect(from.dy, to.dy);
     expect(from.dx, greaterThan(to.dx));
     final gesture = await tester.startGesture(from);
