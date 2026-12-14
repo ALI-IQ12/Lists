@@ -4,3 +4,11 @@ build/
 android/local.properties
 .idea/
 *.iml
+*.keystore
+*.jks
+*.p12
+*.pfx
+key.properties
+store-pass.txt
+qawaemi-signing-backup*
+qawaemi-private/

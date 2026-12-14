@@ -16,8 +16,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
+      - name: Require main for published builds
+        if: inputs.publish && github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Publish from main. For a test build, clear publish."
+          exit 1
       - name: Checkout repository
         uses: actions/checkout@v4
+      - name: Test the compact studio and seating plans
+        run: node test/compact_studio_test.cjs
       - name: Resolve Flutter project (source files or uploaded ZIP)
         id: source
         shell: bash
@@ -213,9 +220,51 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  sign:
+    name: Sign Android with the Qawaemi release certificate
+    needs: build
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-android-apk
+      - name: Apply the release key
+        env:
+          QAWAEMI_KEYSTORE_BASE64: ${{ secrets.QAWAEMI_KEYSTORE_BASE64 }}
+          QAWAEMI_KEYSTORE_PASSWORD: ${{ secrets.QAWAEMI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${QAWAEMI_KEYSTORE_BASE64:?Configure the original Qawaemi release keystore in Actions secrets}"
+          : "${QAWAEMI_KEYSTORE_PASSWORD:?Configure the release keystore password in Actions secrets}"
+          key="$RUNNER_TEMP/qawaemi.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$QAWAEMI_KEYSTORE_BASE64" | base64 -d > "$key"
+          unset QAWAEMI_KEYSTORE_BASE64
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias qawaemi \
+            --ks-pass env:QAWAEMI_KEYSTORE_PASSWORD --key-pass env:QAWAEMI_KEYSTORE_PASSWORD \
+            --v4-signing-enabled false --out signed.apk app-release.apk
+      - name: Verify signature, identity and alignment
+        run: |
+          set -euo pipefail
+          dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$dir/apksigner" verify --verbose --print-certs signed.apk | tee cert.txt
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
+          test "$actual" = "a1a1d21b537adf8b724acdb068e06bee64e1a20cf9b6887304c0140cf109c535"
+          "$dir/zipalign" -c -P 16 4 signed.apk
+          "$dir/aapt" dump badging signed.apk | grep "^package: name='com.school.exam_lists' "
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qawaemi-android-signed
+          path: signed.apk
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish APK and EXE together
-    needs: [build, windows]
+    needs: [sign, windows]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -223,7 +272,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: qawaemi-android-apk
+          name: qawaemi-android-signed
       - uses: actions/download-artifact@v4
         with:
           name: qawaemi-windows-setup
@@ -237,7 +286,7 @@ jobs:
           tag="v$VERSION"
           apk="Qawaemi-$tag.apk"
           exe="Qawaemi-$tag-Windows-x64-Setup.exe"
-          mv app-release.apk "$apk"
+          mv signed.apk "$apk"
           test -s "$apk"
           test -s "$exe"
           if gh release view "$tag" >/dev/null 2>&1; then
@@ -250,8 +299,8 @@ jobs:
           - **ويندوز 10 و11 بمعمارية x64** — شغّل \`$exe\` واتبع خطوات التثبيت.
           - **أندرويد** — افتح \`$apk\` على الهاتف.
 
-          لنقل قوائمك بين الجهازين، احفظ نسخة احتياطية من «ملف الامتحان» واستعدها على الجهاز الآخر.
-          يستخدم ملف APK توقيع Android Debug الخاص بهذا البناء. احفظ نسخة احتياطية قبل إزالة أي نسخة سابقة إذا طلب الهاتف ذلك.
+          منذ 17.3.0 تستخدم نسخة أندرويد مفتاح توقيع ثابتًا. يمكنك تثبيت التحديث فوق إصدار 17.3.0 أو أحدث.
+          إذا كنت تستخدم 17.2.0 أو أقدم، احفظ نسخة احتياطية من «ملف الامتحان» خارج التطبيق وتحقق من وجودها قبل إزالة التطبيق القديم. ثبّت الإصدار الجديد ثم اختر «الإعدادات» ← «استعادة نسخة احتياطية».
 
           [تفاصيل البناء](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           NOTES
