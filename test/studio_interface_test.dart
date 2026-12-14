@@ -108,8 +108,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('المنحنية'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('موجة المحيط'));
-    await tester.tap(find.text('موجة المحيط'));
+    final compare=find.byKey(const ValueKey('compare-style-21'));
+    await tester.ensureVisible(compare);
+    await tester.pumpAndSettle();
+    await tester.tap(compare);
     await tester.pumpAndSettle();
     expect(find.textContaining('موجة المحيط'), findsOneWidget);
 
@@ -139,6 +141,8 @@ void main() {
         hasLength(1));
 
     await tester.tap(find.text('المحرّر'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();

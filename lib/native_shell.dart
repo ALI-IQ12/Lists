@@ -816,15 +816,13 @@ extension _NativeShell on _ApprovedStudioState {
     return scrollPage([
       Row(children: [
         Expanded(child: label(l.title, size: 18)),
-        IconButton(
+        SizedBox(width:36,child:IconButton(
             tooltip: 'معاينة مكبّرة',
-            onPressed: () => preview(pages),
-            icon: Icon(Icons.fullscreen, color: foreground)),
-        cmd('طباعة', Icons.print_outlined, () => printLists([l]),
-            color: _brand),
+            onPressed: () => preview(pages),padding:EdgeInsets.zero,
+            icon: Icon(Icons.fullscreen, color: foreground))),
+        SizedBox(width:76,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('طباعة', Icons.print_outlined, () => printLists([l]),color:_brand))),
         _space,
-        cmd('تحميل', Icons.download_outlined, () => download(pages, l.title),
-            color: _orange)
+        SizedBox(width:81,child:FittedBox(fit:BoxFit.scaleDown,child:cmd('تحميل', Icons.download_outlined, () => download(pages, l.title),color:_orange))),
       ]),
       _gap,
       SingleChildScrollView(

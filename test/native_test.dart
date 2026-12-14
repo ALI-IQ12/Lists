@@ -252,7 +252,7 @@ void main() {
       for (final tab in [1, 2, 3, 4, 0]) {
         await tester.tap(find.byKey(ValueKey('nav-$tab')));
         await tester.pumpAndSettle();
-        expect(tester.takeException(), isNull);
+        expect(tester.takeException(), isNull,reason:'width $width tab $tab');
         if(tab==3)expect(find.text('معرض التصاميم'),findsOneWidget);
         if(tab==2)expect(find.text('تخصيص الورقة'),findsOneWidget);
         if (tab == 4) {

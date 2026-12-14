@@ -139,6 +139,7 @@ extension _NativeGallery on _ApprovedStudioState {
                                     background:
                                         design.id == l.style ? _accent : null)),
                             IconButton(
+                                key:ValueKey('compare-${design.id}'),
                                 tooltip: 'تحديد للمقارنة',
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(minWidth: 29),

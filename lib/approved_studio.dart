@@ -681,22 +681,21 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
             child: Row(children: [
-              action('الورقة', () => setState(() => table = false),
-                  background: table ? null : _dark),
+              Expanded(child:action('الورقة', () => setState(() => table = false),
+                  background: table ? null : _dark)),
               const SizedBox(width: 4),
-              action('الجدول', () => setState(() => table = true),
-                  background: table ? _dark : null),
-              const Spacer(),
-              IconButton(
+              Expanded(child:action('الجدول', () => setState(() => table = true),
+                  background: table ? _dark : null)),
+              IconButton(visualDensity:VisualDensity.compact,
                   tooltip: 'الورقة السابقة',
                   onPressed: index == 0
                       ? null
                       : () => setState(() => pageIndex = index - 1),
                   icon: const Icon(Icons.chevron_right, size: 18)),
-              Text('${ar(index + 1)} من ${ar(pages.length)}',
+              Flexible(child:FittedBox(fit:BoxFit.scaleDown,child:Text('${ar(index + 1)} من ${ar(pages.length)}',
                   key: const ValueKey('approved-pager'),
-                  style: const TextStyle(fontSize: 11)),
-              IconButton(
+                  style: const TextStyle(fontSize: 11)))),
+              IconButton(visualDensity:VisualDensity.compact,
                   tooltip: 'الورقة التالية',
                   onPressed: index + 1 == pages.length
                       ? null
