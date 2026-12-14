@@ -43,7 +43,7 @@ class _StudioDialog extends StatelessWidget {
                         Expanded(
                             child: DefaultTextStyle.merge(
                                 style: const TextStyle(
-                                    fontFamily: paperFontFamily,
+                                    fontFamily: 'Cairo',
                                     fontWeight: FontWeight.w800,
                                     color: Colors.white,
                                     fontSize: 15,
@@ -60,7 +60,7 @@ class _StudioDialog extends StatelessWidget {
                       padding: const EdgeInsets.fromLTRB(13, 13, 13, 13),
                       child: DefaultTextStyle.merge(
                           style: const TextStyle(
-                              fontFamily: paperFontFamily,
+                              fontFamily: 'Cairo',
                               color: _ink,
                               fontSize: 13,
                               height: 1.55),
@@ -218,3 +218,15 @@ class _StudioDropdownState<T> extends State<_StudioDropdown<T>> {
         ));
   }
 }
+
+
+// Keep forms centered, with the available height reduced by the keyboard.
+Future<T?> _floatingPanel<T>(BuildContext context,WidgetBuilder content) =>
+  _showStudioDialog<T>(context,(dialog)=>Dialog(
+    backgroundColor:Colors.white,surfaceTintColor:Colors.transparent,
+    shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(20)),
+    clipBehavior:Clip.antiAlias,
+    insetPadding:const EdgeInsets.symmetric(horizontal:12, vertical:20),
+    constraints:const BoxConstraints(maxWidth:620),
+    child:MediaQuery.removeViewInsets(context:dialog,removeBottom:true,
+      child:Builder(builder:content))));

@@ -52,10 +52,19 @@ class StudioTrash {
     return true;
   }
 
+  bool discard(String id) {
+    if(active.any((item)=>item.id==id)) return false;
+    final kept=_items.where((item)=>item['list']['id']!=id).toList();
+    if(kept.length==_items.length)return false;
+    draft['trash']=kept;
+    return true;
+  }
+
   List<Template> missingOriginals(List<Template> originals) {
     final known = {
       ...active.map((item) => item.id),
-      ...items.map((item) => item.list.id)
+      ...items.map((item) => item.list.id),
+      for(final item in draft['inactive'] as List? ?? const []) item['id']
     };
     return originals
         .where((template) => !known.contains(studioTemplateId(template)))

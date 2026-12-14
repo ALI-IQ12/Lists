@@ -226,33 +226,41 @@ extension _NativeRoster on _ApprovedStudioState {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   label('سجل التلاميذ', size: 21),
+                  label('تعديل الاسم هنا يحدّث جميع قوائم الصف ويحافظ على درجاته.',size:12,bold:false,color:night?Colors.white70:_muted),
                   _gap,
-                  pair(
-                      cmd('الصف $grade', Icons.expand_more, () async {
-                        final g = await gradePicker();
-                        if (g != null && mounted) chooseGrade(g);
-                      }, color: _mint),
-                      cmd('خارطة الجلوس', Icons.grid_view, openSeats,
-                          color: _brand)),
+                  pair(cmd('استيراد Excel', Icons.file_open_outlined,
+                          l == null ? null : () => importNames(l)),
+                      cmd('إضافة تلميذ', Icons.person_add_outlined,() => student(), color: _orange)),
                   _gap,
-                  pair(
-                      cmd('إضافة تلميذ', Icons.person_add_outlined,
-                          () => student(), color: _orange),
-                      cmd('استيراد Excel', Icons.file_open_outlined,
-                          l == null ? null : () => importNames(l))),
+                  box(Row(children:[
+                    Container(width:36,height:36,decoration:BoxDecoration(color:Colors.white10,borderRadius:BorderRadius.circular(10)),
+                      child:const Icon(Icons.grid_view,color:_orange,size:20)),
+                    _space,
+                    Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                      label('خارطة الجلوس',color:Colors.white,size:15),
+                      label('توزيع التلاميذ ودمج الصفوف',color:Colors.white70,size:11,bold:false)
+                    ])),
+                    const Icon(Icons.chevron_left,color:_orange,textDirection:TextDirection.ltr,size:20)
+                  ]),color:_brand,tap:openSeats,pad:12),
                   _gap,
                   box(Column(children: [
                     search(studentQuery, 'ابحث بالاسم أو رقم القيد',
                         (s) => updateView(() => studentQuery = s)),
                     _gap,
-                    pair(cmd('المعلمون والمرشد', Icons.groups_outlined, staff),
-                        cmd('إدخال أسماء', Icons.edit_outlined, pasteNames))
+                    pair(cmd('المعلمون والمرشد', Icons.groups_outlined, staff,color:const Color(0xfff4f7f6)),
+                        cmd('إدخال أسماء', Icons.edit_outlined, pasteNames,color:const Color(0xfff4f7f6))),
+                    _gap,
+                    for(final row in [0,1])
+                      Row(children:[for(final g in grades.skip(row*3).take(3))
+                        Expanded(child:Padding(padding:const EdgeInsets.all(3),
+                          child:action('الصف $g',()=>chooseGrade(g),background:g==grade?_dark:null)))]),
+                    _gap,
+                    Container(decoration:BoxDecoration(color:night?const Color(0xff254b50):const Color(0xfff4f7f6),borderRadius:BorderRadius.circular(11)),
+                      padding:const EdgeInsets.all(8),child:Row(children: [
+                        Expanded(child:label('${ar(found.length)} تلميذًا · ${ar(studioListsForGrade(lists,grade).length)} قوائم',size:12)),
+                        action('ترتيب الأسماء',sortNames,icon:Icons.sort)
+                      ]))
                   ])),
-                  _gap,
-                  Row(children: [
-                    Expanded(child: label('${ar(found.length)} تلميذًا')),
-                    cmd('ترتيب الأسماء', Icons.sort, sortNames)
-                  ]),
                   _gap,
                   if (found.isEmpty) label('لا توجد أسماء مطابقة', bold: false),
                 ]);

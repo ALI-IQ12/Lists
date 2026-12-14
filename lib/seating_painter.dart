@@ -86,7 +86,7 @@ class SeatingPainter extends CustomPainter {
           Rect.fromLTWH(x, 175, width, 34), 16);
       for (final (r, desk) in lane.indexed) {
         final y = 211 + step * r;
-        final deskRect = Rect.fromLTWH(x + 5, y, width - 10, step - space);
+        final deskRect = Rect.fromLTWH(x + 5, y, width - 10, child * desk.length);
         box(deskRect, const Color(0xffbdcfcb), math.min(12, child * .18));
         final inset = math.min(3.0, child * .05);
         for (final (j, p) in desk.indexed) {

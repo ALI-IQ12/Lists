@@ -437,6 +437,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
     final horizontal = (double.tryParse(stored.first) ?? 0).clamp(-.45, .45);
     final vertical = (double.tryParse(stored.last) ?? 0).clamp(-.45, .45);
     return ExpansionTile(
+        key:const PageStorageKey('paper-positions'),
         title: const Text('مواضع عناصر الورقة'),
         tilePadding: EdgeInsets.zero,
         children: [

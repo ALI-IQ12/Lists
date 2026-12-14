@@ -23,6 +23,7 @@ import 'studio_interface.dart';
 import 'studio_trash.dart';
 
 part 'native_shell.dart';
+part 'native_home.dart';
 part 'native_roster.dart';
 part 'native_seating.dart';
 part 'native_gallery.dart';
@@ -33,19 +34,19 @@ part 'approved_studio_editor.dart';
 part 'approved_studio_columns.dart';
 part 'approved_studio_roster.dart';
 
-const _ink = Color(0xff17282d);
-const _dark = Color(0xff14282e);
-const _cream = Color(0xfff8f7f3);
-const _accent = Color(0xfff1a273);
-const _line = Color(0xffd8dedb);
+const _ink = Color(0xff172f33);
+const _dark = Color(0xff142d32);
+const _cream = Color(0xfff5f6f3);
+const _accent = Color(0xfff5a370);
+const _line = Color(0xffdde5e2);
 const _canvas = Color(0xffdfe5df);
-const _muted = Color(0xff526368);
+const _muted = Color(0xff607573);
 
 final _approvedTheme = ThemeData(
   colorScheme: ColorScheme.fromSeed(seedColor: _dark, surface: Colors.white)
       .copyWith(primary: _dark, onPrimary: Colors.white, onSurface: _ink),
-  fontFamily: paperFontFamily,
-  fontFamilyFallback: const ['Roboto'],
+  fontFamily: 'Cairo',
+  fontFamilyFallback: const [paperFontFamily,'Roboto'],
   scaffoldBackgroundColor: _cream,
   filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -55,7 +56,7 @@ final _approvedTheme = ThemeData(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     textStyle: const TextStyle(
-        fontFamily: paperFontFamily, fontSize: 12, fontWeight: FontWeight.w700),
+        fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700),
   )),
   outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
@@ -63,7 +64,7 @@ final _approvedTheme = ThemeData(
     side: const BorderSide(color: _line),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     textStyle: const TextStyle(
-        fontFamily: paperFontFamily, fontSize: 12, fontWeight: FontWeight.w700),
+        fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w700),
   )),
   textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
@@ -72,7 +73,7 @@ final _approvedTheme = ThemeData(
     padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     textStyle: const TextStyle(
-        fontFamily: paperFontFamily, fontSize: 12, fontWeight: FontWeight.w600),
+        fontFamily: 'Cairo', fontSize: 12, fontWeight: FontWeight.w600),
   )),
   inputDecorationTheme: const InputDecorationTheme(
     filled: true,
@@ -99,6 +100,7 @@ class ApprovedStudio extends StatefulWidget {
     required this.logo,
     required this.onSave,
     this.onBackup,
+    this.onPurge,
     this.onRestore,
     this.stamp,
     this.compactNavigation = false,
@@ -119,6 +121,7 @@ class ApprovedStudio extends StatefulWidget {
   final ui.Image? stamp;
   final Future<void> Function(Map<String, dynamic>) onSave;
   final Future<bool> Function()? onBackup;
+  final Future<void> Function(RecordData, String)? onPurge;
   final Future<bool> Function()? onRestore;
   final List<Template> originalTemplates;
 
@@ -137,6 +140,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int tab = 0, category = -1;
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
+  bool homeExpanded=false, allLibraryGrades=false;
+  String? pickedHomeGrade;
   final compare = <String>{};
   final _pageCache = <StudioList, List<PaperPage>>{};
   final _designCache = <(StudioList,String),PaperPreviewPainter>{};
@@ -157,6 +162,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     }
     if (!mounted || request!=_switchRequest) return;
     setState(() {
+      if (next != 0) homeExpanded = false;
       tab = next;
       showTools = false;
     });
@@ -166,6 +172,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   void updateView(VoidCallback fn) => setState(fn);
   void selectNative(StudioList list, {bool edit = false}) {
     setState(() {
+      pickedHomeGrade=null;
       grade = list.grade;
       generalOnly = list.isPrimary;
       selected = list.id;
@@ -187,6 +194,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     if (match != null) selectNative(match);
     setState(() {
       grade = next;
+      allLibraryGrades=false;
       studentQuery = '';
       query = '';
     });
@@ -199,6 +207,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   String? progress;
   final progressText = ValueNotifier<String>('');
   final scroll = ScrollController();
+  final homeScroll = ScrollController();
   final editorAnchor = GlobalKey();
 
   @override
@@ -258,6 +267,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   @override
   void dispose() {
     scroll.dispose();
+    homeScroll.dispose();
     progressText.dispose();
     super.dispose();
   }
@@ -280,14 +290,16 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   Future<void> saveDraft(
           {Map<StudioList, StudioList> replacements = const {}}) =>
-      widget.onSave({
+      widget.onSave(snapshot(replacements));
+
+  RecordData snapshot([Map<StudioList,StudioList> replacements=const {}]) => {
         ...draft,
         'grade': grade,
         'listType': generalOnly ? 'general' : 'subject',
         'rememberedLists': Map.of(rememberedLists),
         'selected': current?.id,
         'lists': [for (final list in lists) (replacements[list] ?? list).data],
-      });
+      };
 
   void switchScope({String? newGrade, bool? general}) => change(() {
         if (current case final list?) rememberedLists[scope] = list.id;
@@ -834,37 +846,22 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
             action('ضبط الهوامش', editMargins,
                 icon: Icons.tune, background: margins.isZero ? null : _dark),
           ]),
-          if (!allGrade)
-            ExpansionTile(
-              tilePadding: EdgeInsets.zero,
-              title:
-                  const Text('أوراق متتابعة', style: TextStyle(fontSize: 12)),
-              subtitle: Text(list.requestedPages == null
-                  ? 'تلقائي'
-                  : '${ar(list.requestedPages)} ورقة'),
-              children: [
-                const Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(
-                        'كل ورقة بنفس الحقول، ويستمر التسلسل في التالية.',
-                        style: TextStyle(color: _muted, fontSize: 11))),
-                const SizedBox(height: 5),
-                Wrap(spacing: 6, runSpacing: 5, children: [
-                  for (final (count, label) in [
-                    (null, 'تلقائي'),
-                    (1, 'ورقة واحدة'),
-                    (2, 'ورقتان'),
-                    (3, 'عدد آخر')
-                  ])
-                    action(label, () => setPageCount(list, count),
-                        background: (count == 3
-                                ? (list.requestedPages ?? 0) >= 3
-                                : list.requestedPages == count)
-                            ? _dark
-                            : null),
-                ]),
-              ],
-            ),
+          if (!allGrade) ...[
+            const Divider(height:24,color:_line),
+            const Text('أوراق متتابعة',style:TextStyle(fontSize:13,fontWeight:FontWeight.w800)),
+            const SizedBox(height:5),
+            const Text('تتكرر الحقول ويستمر تسلسل التلاميذ في الورقة التالية.',style:TextStyle(color:_muted,fontSize:12)),
+            const SizedBox(height:8),
+            Wrap(spacing:6,runSpacing:6,children:[
+              for(final (count,caption) in <(int?,String)>[
+                (null,'تلقائي'),(1,'ورقة واحدة'),(2,'ورقتان'),
+                (3,(list.requestedPages??0)>2?'${ar(list.requestedPages)} أوراق':'عدد آخر')
+              ])
+                action(caption,()=>setPageCount(list,count),
+                  key:ValueKey('page-count-$count'),
+                  background:(count==3?(list.requestedPages??0)>2:list.requestedPages==count)?_dark:null)
+            ]),
+          ],
         ],
       ));
 

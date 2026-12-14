@@ -128,8 +128,9 @@ void main() {
         [1, 2]
       ]
     });
-    expect(p.pages, isEmpty);
-    expect(p.error, isNotNull);
+    expect(p.error, isNull);
+    expect(p.vacant, 0);
+    expect(p.pages.single.desks.map((d)=>d.first!.grade),[0,1,0,1,0,0,0,0,0,0]);
     p.allow = true;
     p.build();
     expect(p.vacant, 5);
@@ -143,6 +144,25 @@ void main() {
     p.mixed = false;
     p.build();
     expect(p.pages.map((e) => e.group), ['class0', 'class1']);
+  });
+  test('a 7 + 1 split works without vacancies, including odd page sizes', () {
+    for(final per in [1,2]){
+      final plan=SeatingPlan(rolls(7),{
+        'mode':'mix','per':per,'cols':1,'sheetSize':5,
+        'picks':[null,null,null,null,'all',[0]]
+      });
+      expect(plan.error,isNull);
+      expect(plan.pages.map((p)=>p.count),[5,3]);
+      final seats=plan.pages.expand((p)=>p.desks).expand((d)=>d).toList();
+      expect(seats.map((p)=>p!.grade),[4,5,4,4,4,4,4,4]);
+      expect(seats.map((p)=>p!.number),[1,2,3,4,5,6,7,8]);
+      expect(plan.vacant,0);
+      if(per==2)expect(plan.pages.first.desks.map((d)=>d.length),[2,2,1]);
+      plan.mixed=false;
+      plan.build();
+      expect(plan.pages.map((p)=>p.count),[5,2,1]);
+      expect(plan.vacant,0);
+    }
   });
   test('native PDF paints a one-column plan in either orientation', () async {
     for (final mode in ['portrait', 'landscape']) {

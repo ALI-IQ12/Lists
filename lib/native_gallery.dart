@@ -66,7 +66,7 @@ extension _NativeGallery on _ApprovedStudioState {
                         child: search(designQuery, 'ابحث عن تصميم',
                             (v) => updateView(() => designQuery = v))),
                     _space,
-                    label('${ar(shown.length)} تصميمًا', size: 12)
+                    countBadge('${ar(shown.length)} تصميمًا')
                   ]),
                   _gap,
                   for (int row = 0; row < 3; row++)
@@ -88,8 +88,8 @@ extension _NativeGallery on _ApprovedStudioState {
                 ])),
                 _gap,
                 if (selected.isEmpty)
-                  label('اختر تصميمًا للمعاينة أو تصميمين للمقارنة',
-                      size: 12, bold: false)
+                  Center(child:label('اختر تصميمًا للمعاينة أو تصميمين للمقارنة',
+                      size: 12, bold: false,color:night?Colors.white70:_muted))
                 else
                   pair(
                       cmd(selected.length == 2 ? 'مقارنة' : 'تكبير المعاينة',

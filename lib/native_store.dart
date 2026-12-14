@@ -74,7 +74,56 @@ class NativeStore {
     return draft;
   }
 
-  Future<void> write(RecordData value) {
+  // Delete only the selected list, including copies in local undo history.
+  // Keep independent rosters, other lists, other schools and external backups.
+  static Uint8List? _withoutList((Uint8List,String) input) {
+    final state=_decode(input.$1);
+    final id=input.$2;
+    var changed=false;
+    for(final key in ['lists','inactive','trash']){
+      final items=state[key] as List?;
+      if(items==null) continue;
+      final before=items.length;
+      items.removeWhere((e)=>(key=='trash'?e['list']:e)?['id']==id);
+      changed=changed || before!=items.length;
+    }
+    if(!changed)return null;
+    final active=state['lists'] as List;
+    if(active.isEmpty)return Uint8List(0);
+    if(state['selected']==id){
+      state['selected']=active.first['id'];
+      state['grade']=active.first['grade'];
+    }
+    (state['rememberedLists'] as Map?)?.removeWhere((_,v)=>v==id);
+    return _encode(state);
+  }
+
+  void _append(Batch batch,int revision,Uint8List data){
+    for (int i = 0; i < data.length; i += _chunk) {
+      batch.insert('native_studio', {
+        'school': school, 'revision': revision, 'part': i ~/ _chunk,
+        'data': Uint8List.sublistView(data, i, math.min(i + _chunk, data.length))
+      });
+    }
+  }
+
+  Future<void> _purge(Transaction txn,String id) async {
+    final versions=await txn.query('native_studio', columns:['revision'],
+      where:'school=? AND part=0',whereArgs:[school]);
+    for(final version in versions){
+      final rev=version['revision'] as int;
+      final rows=await txn.query('native_studio',columns:['data'],
+        where:'school=? AND revision=?',whereArgs:[school,rev],orderBy:'part');
+      final updated=await compute(_withoutList,(_join(rows),id));
+      if(updated==null) continue;
+      final batch=txn.batch();
+      batch.delete('native_studio',where:'school=? AND revision=?',whereArgs:[school,rev]);
+      _append(batch,rev,updated);
+      await batch.commit(noResult:true);
+    }
+  }
+
+  Future<void> write(RecordData value,{String? purgeId}) {
     // Start isolate copying before returning control to the next editor action.
     final encoded = compute(_encode, value);
     final previous = _tail;
@@ -88,16 +137,9 @@ class NativeStore {
             0;
         final revision =
             math.max(DateTime.now().millisecondsSinceEpoch, latest + 1);
+        if(purgeId!=null) await _purge(txn,purgeId);
         final batch = txn.batch();
-        for (int i = 0; i < data.length; i += _chunk) {
-          batch.insert('native_studio', {
-            'school': school,
-            'revision': revision,
-            'part': i ~/ _chunk,
-            'data': Uint8List.sublistView(
-                data, i, math.min(i + _chunk, data.length))
-          });
-        }
+        _append(batch,revision,data);
         batch.rawDelete(
             'DELETE FROM native_studio WHERE school=? AND revision NOT IN (SELECT revision FROM native_studio WHERE school=? AND part=0 ORDER BY revision DESC LIMIT 25)',
             [school, school]);

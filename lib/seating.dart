@@ -115,24 +115,6 @@ class SeatingPlan {
       error = 'اختر أسماء التلاميذ أولًا';
       return;
     }
-    if (mixed && groups.length < 2) {
-      error = 'اختر تلاميذ من صفين على الأقل للدمج';
-      return;
-    }
-    if (!allow &&
-        per == 2 &&
-        (mixed ? total.isOdd : groups.values.any((q) => q.length.isOdd))) {
-      error =
-          'يلزم عدد زوجي لتلميذين في كل رحلة. عدّل الاختيار أو اسمح بمقاعد شاغرة.';
-      return;
-    }
-    if (mixed &&
-        !allow &&
-        groups.values.any((q) => q.length > (total + 1) ~/ 2)) {
-      error =
-          'لا يمكن التناوب بهذه الأعداد. عدّل الاختيار أو اسمح بمقاعد شاغرة.';
-      return;
-    }
     for (final batch in mixed
         ? [groups]
         : [
@@ -165,29 +147,36 @@ class SeatingPlan {
       var cursor = 0, index = 0;
       while (cursor < ordered.length) {
         final row = sheets[key]?.elementAtOrNull(index);
-        var limit = positive(row?['size'], quota == 0 ? defaultQuota : quota);
-        if (!allow && per == 2 && limit.isOdd) limit = math.max(2, limit - 1);
+        final limit = positive(row?['size'], quota == 0 ? defaultQuota : quota);
         final part =
             ordered.sublist(cursor, math.min(cursor + limit, ordered.length));
         final desks = <Desk>[];
+        // The greedy order alternates grades as long as there is a partner.
+        // When vacancies are off, keep the remaining pupils together. An odd
+        // quota ends with a single named card, never a placeholder.
         for (final person in part) {
           if (per == 1) {
-            if (mixed &&
-                desks.isNotEmpty &&
+            if (allow && mixed && desks.isNotEmpty &&
                 desks.last.first?.grade == person.grade) {
               desks.add([null]);
               vacant++;
             }
             desks.add([person]);
-          } else if (desks.isNotEmpty &&
-              desks.last.last == null &&
-              (!mixed || desks.last.first!.grade != person.grade)) {
-            desks.last[1] = person;
+          } else if (desks.isNotEmpty && desks.last.length == 1 &&
+              (!allow || !mixed || desks.last.first!.grade != person.grade)) {
+            desks.last.add(person);
           } else {
-            desks.add([person, null]);
+            desks.add([person]);
           }
         }
-        if (per == 2) vacant += desks.length * 2 - part.length;
+        if (allow && per == 2) {
+          for (final desk in desks) {
+            if (desk.length == 1) {
+              desk.add(null);
+              vacant++;
+            }
+          }
+        }
         gridRows = math.max(gridRows, (desks.length / cols).ceil());
         pages.add(SeatingPage(
             key,
@@ -198,10 +187,6 @@ class SeatingPlan {
         index++;
         cursor += part.length;
       }
-    }
-    if (!allow && vacant > 0) {
-      pages.clear();
-      error = 'عدّل التوزيع أو اسمح بمقاعد شاغرة';
     }
   }
 }
