@@ -1,14 +1,14 @@
-name: Check Android signing for Qawaemi 17.3.0
+name: Verify and publish Qawaemi 17.3.0
 on:
   push:
     branches: [codex/compact-studio-seating]
     paths: ['.github/workflows/publish-compact.yml']
 permissions:
   actions: read
-  contents: read
+  contents: write
 jobs:
   publish:
-    if: startsWith(github.event.head_commit.message, 'Verify signed Qawaemi 17.3.0')
+    if: startsWith(github.event.head_commit.message, 'Publish signed Qawaemi 17.3.0')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -19,6 +19,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: android-for-signing
+          run-id: 49336318488
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-windows-setup
           run-id: 49336318488
           github-token: ${{ github.token }}
       - name: Verify build digest and attach the offline signature
@@ -72,4 +77,48 @@ jobs:
           for file in assets/studio/*; do
             unzip -p "$apk" "assets/flutter_assets/$file" | cmp - "$file"
           done
-          sha256sum "$apk" | tee "$RUNNER_TEMP/checksums.txt"
+          test -s "$exe"
+          sha256sum "$apk" "$exe" | tee "$RUNNER_TEMP/checksums.txt"
+      - name: Publish release on the verified main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "5da4dafcce84df7e256ffd442cc272e1aecbabe4"
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          ## قوائمي 17.3.0
+
+          **قبل إزالة نسخة أندرويد 17.2.0 أو أقدم** افتح «ملف الامتحان» واختر «حفظ نسخة احتياطية». تأكد من وجود الملف في التنزيلات أو على جهاز آخر. تغيّر توقيع أندرويد، لذلك يلزم حذف النسخة القديمة بعد حفظ بياناتك، ثم تثبيت النسخة الجديدة واختيار «الإعدادات» ← «استعادة نسخة احتياطية». تستورد الواجهة بيانات المدرسة النشطة، فاحتفظ بملفك الأصلي.
+
+          ### التحميل
+
+          - [تطبيق أندرويد APK](https://github.com/test-iq11/Lists/releases/download/v17.3.0/Qawaemi-v17.3.0.apk)
+          - [مثبّت ويندوز x64](https://github.com/test-iq11/Lists/releases/download/v17.3.0/Qawaemi-v17.3.0-Windows-x64-Setup.exe)
+
+          ### ما الجديد؟
+
+          - واجهة رئيسية مختصرة تعرض قوائم الصف المختار مباشرة. نُظّمت مكتبة القوائم ومعرض التصاميم وسجل التلاميذ، وأُزيلت المفضلة والمستخدمة مؤخرًا.
+          - اختيار الصف عند تعديل المعلمين والمرشد من الإعدادات.
+          - «خارطة الجلوس» من «التلاميذ» أو «الإعدادات». اختر أسماء التلاميذ وأعدادهم من صف واحد أو عدة صفوف، مع التناوب بين الصفوف وخيار إظهار الشواغر.
+          - عمودان أو ثلاثة أو أربعة، وتلميذ أو اثنان في الرحلة. يبدأ الترقيم من أعلى اليمين، وينعكس الاتجاه في كل عمود.
+          - بطاقات متساوية تعرض الاسم ثم الصف، واتجاه ورقة عمودي أو أفقي، وعدد تلاميذ ورقم قطاع لكل ورقة، واسم المدير أسفلها.
+
+          يستخدم التطبيق مكوّن Android System WebView أو Microsoft Edge WebView2 على ويندوز. تعمل الواجهة المضمّنة دون اتصال.
+
+          منذ هذا الإصدار نستخدم شهادة أندرويد ثابتة للتحديثات القادمة. بصمة الشهادة SHA-256
+          `a1a1d21b537adf8b724acdb068e06bee64e1a20cf9b6887304c0140cf109c535`
+          NOTES
+          gh release create v17.3.0 Qawaemi-v17.3.0.apk Qawaemi-v17.3.0-Windows-x64-Setup.exe \
+            --target '5da4dafcce84df7e256ffd442cc272e1aecbabe4' --title 'قوائمي 17.3.0' --notes-file "$RUNNER_TEMP/notes.md" --latest
+      - name: Confirm the published files match the verified builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/verified"
+          gh release download v17.3.0 --dir "$RUNNER_TEMP/verified"
+          cd "$RUNNER_TEMP/verified"
+          sha256sum -c "$RUNNER_TEMP/checksums.txt"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs Qawaemi-v17.3.0.apk
