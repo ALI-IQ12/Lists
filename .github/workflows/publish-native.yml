@@ -121,7 +121,7 @@ jobs:
             for i in {1..8}; do
               focus=$(adb shell dumpsys window | grep -m1 -F 'mCurrentFocus=' || true)
               echo "FOCUS $focus"
-              if [[ "$focus" == *"com.school.exam_lists/.MainActivity"* ]]; then return 0; fi
+              if [[ "$focus" == *"com.school.exam_lists/"*".MainActivity"* ]]; then return 0; fi
               if [[ "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
                 adb shell input tap 340 896
               elif [[ "$i" == 4 || "$i" == 7 ]]; then
@@ -180,6 +180,28 @@ jobs:
           done
           sha256sum "$RUNNER_TEMP"/tab*.png
           test "$(sha256sum "$RUNNER_TEMP"/tab*.png | cut -d" " -f1 | sort -u | wc -l)" = 5
+          adb shell input tap 110 1570
+          sleep 3
+          adb shell input tap 180 378
+          sleep 3
+          check_focus
+          capture_screen seating
+          adb shell uiautomator dump /sdcard/window.xml || true
+          adb exec-out cat /sdcard/window.xml > "$RUNNER_TEMP/window.xml" || true
+          python3 - <<'PY'
+          from pathlib import Path
+          import os,re,subprocess,xml.etree.ElementTree as et
+          data = (Path(os.environ['RUNNER_TEMP']) / 'window.xml').read_bytes()
+          if data.strip().startswith(b'<?xml'):
+              for node in et.fromstring(data).iter('node'):
+                  if 'عمود واحد' in (node.get('content-desc','') + node.get('text','')):
+                      x,y,r,b=map(int,re.findall(r'\d+',node.get('bounds')))
+                      print('Selecting one column',x,y,r,b)
+                      subprocess.run(['adb','shell','input','tap',str((x+r)//2),str((y+b)//2)],check=True)
+                      break
+          PY
+          sleep 2
+          capture_screen onecolumn
           adb logcat -d --pid="$pid" > "$RUNNER_TEMP/app.log"
           if grep -E 'Unhandled Exception|FATAL EXCEPTION|ANR in com.school.exam_lists' "$RUNNER_TEMP/app.log"; then exit 1; fi
           echo 'ANDROID_UPGRADE_OK'
