@@ -115,6 +115,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('موجة المحيط'), findsOneWidget);
 
+    expect(find.descendant(of:compare,matching:find.byIcon(Icons.check_circle)),findsOneWidget);
+    await tester.drag(find.byKey(const PageStorageKey('gallery-2')),const Offset(0,760));
+    await tester.pumpAndSettle();
     expect(find.text('تكبير المعاينة'), findsOneWidget);
     await tester.tap(find.text('الرئيسية'));
     await tester.pumpAndSettle();
@@ -179,10 +182,11 @@ void main() {
     expect(columns[1]['manualGroup'], 'رقم الطالب');
     expect(columns[1]['manualGroupId'], columns[2]['manualGroupId']);
 
-    await tester.tap(find.text('القوائم'));
+    await tester.tap(find.byKey(const ValueKey('nav-1')));
     await tester.pumpAndSettle();
     expect(find.text('مكتبة القوائم'), findsOneWidget);
     await tester.ensureVisible(find.text('العلوم'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('العلوم'));
     await tester.pumpAndSettle();
     expect(find.text('العلوم'), findsOneWidget);
