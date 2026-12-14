@@ -2,7 +2,7 @@ name: Compact studio Android verification
 on:
   push:
     branches: [codex/compact-studio-seating]
-    paths: ['.github/workflows/compact-apk.yml', 'lib/**', 'assets/studio/**', 'pubspec.yaml', 'tool/prepare*.py', 'tool/prepare_android.sh']
+    paths: ['.github/workflows/compact-apk.yml']
 permissions:
   contents: read
 env:
@@ -79,17 +79,105 @@ jobs:
         run: flutter test
       - name: Build release APK
         run: flutter build apk --release
-      - name: Check signed package
+      - name: Prepare aligned Android package for offline signing
         run: |
+          set -euo pipefail
+          dir="$ANDROID_HOME/build-tools/36.0.0"
           apk=build/app/outputs/flutter-apk/app-release.apk
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs --verbose "$apk"
-          unzip -tq "$apk"
+          "$dir/apksigner" verify --print-certs "$apk"
+          "$dir/aapt" dump badging "$apk" | grep -E 'package:|sdkVersion|targetSdkVersion'
           unzip -p "$apk" assets/flutter_assets/assets/studio/seating.js | cmp - assets/studio/seating.js
-          cp "$apk" Qawaemi-Compact.apk
-          sha256sum Qawaemi-Compact.apk
+          python3 - <<'PY'
+          import re, zipfile
+          source = 'build/app/outputs/flutter-apk/app-release.apk'
+          with zipfile.ZipFile(source) as original, zipfile.ZipFile('clean.apk','w') as package:
+              for entry in original.infolist():
+                  if re.fullmatch(r'META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC))',entry.filename,re.I):
+                      continue
+                  contents = original.read(entry)
+                  entry.extra = b''
+                  package.writestr(entry, contents)
+          PY
+          "$dir/zipalign" -f -P 16 4 clean.apk Qawaemi-unsigned.apk
+          "$dir/zipalign" -c -P 16 4 Qawaemi-unsigned.apk
+          python3 - <<'PY'
+          import hashlib, struct, sys
+          from pathlib import Path
+
+          def u32(n):
+              return struct.pack('<I', n)
+
+          def digest(data):
+              # APK Signature Scheme v2, section digests as defined by Android.
+              tail = data.rfind(b'PK\x05\x06')
+              assert tail >= 0 and tail + 22 == len(data)
+              offset = struct.unpack_from('<I', data, tail + 16)[0]
+              assert data[offset:offset+4] == b'PK\x01\x02'
+              parts = (data[:offset], data[offset:tail], data[tail:])
+              chunks = []
+              for part in parts:
+                  for i in range(0, len(part), 1048576):
+                      chunk = part[i:i+1048576]
+                      chunks.append(hashlib.sha256(b'\xa5' + u32(len(chunk)) + chunk).digest())
+              return hashlib.sha256(b'\x5a' + u32(len(chunks)) + b''.join(chunks)).hexdigest(), offset, tail
+
+          data = Path('Qawaemi-unsigned.apk').read_bytes()
+          apk_digest, offset, tail = digest(data)
+          print('APK_CONTENT_DIGEST=' + apk_digest)
+          print('INPUT_SHA256=' + hashlib.sha256(data).hexdigest())
+          PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Qawaemi-Compact-Android
-          path: Qawaemi-Compact.apk
+          name: android-for-signing
+          path: Qawaemi-unsigned.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  windows:
+    name: Windows x64 installer
+    runs-on: windows-2025
+    timeout-minutes: 35
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Read version from Flutter project
+        id: version
+        shell: pwsh
+        run: |
+          $spec = Get-Content pubspec.yaml -Raw
+          if ($spec -notmatch '(?m)^version:\s+([0-9]+\.[0-9]+\.[0-9]+)\+[0-9]+\s*$') {
+            throw 'Expected a numeric version and build number in pubspec.yaml'
+          }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+      - name: Install verified Flutter SDK for Windows
+        shell: pwsh
+        run: |
+          $base = 'https://storage.googleapis.com/flutter_infra_release/releases'
+          $manifest = Invoke-RestMethod "$base/releases_windows.json"
+          $sdk = $manifest.releases | Where-Object {
+            $_.channel -eq 'stable' -and $_.version -eq $env:FLUTTER_VERSION -and
+            $_.archive -eq "stable/windows/flutter_windows_$($env:FLUTTER_VERSION)-stable.zip"
+          } | Select-Object -First 1
+          if (!$sdk) { throw "Flutter $env:FLUTTER_VERSION for Windows x64 not found" }
+          $zip = Join-Path $env:RUNNER_TEMP 'flutter.zip'
+          curl.exe --fail --location --retry 3 --output $zip "$base/$($sdk.archive)"
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne $sdk.sha256) {
+            throw 'Flutter SDK download or SHA-256 verification failed.'
+          }
+          tar.exe -xf $zip -C $env:RUNNER_TEMP
+          if ($LASTEXITCODE -ne 0) { throw 'Flutter SDK extraction failed.' }
+          "$env:RUNNER_TEMP\flutter\bin" >> $env:GITHUB_PATH
+      - name: Build Windows application
+        run: flutter build windows --release
+      - name: Package standalone installer
+        run: ./tool/package_windows.ps1 -Version '${{ steps.version.outputs.version }}'
+      - name: Install and launch the packaged app
+        run: ./tool/test_windows_installer.ps1 -Version '${{ steps.version.outputs.version }}'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qawaemi-windows-setup
+          path: build/installer/Qawaemi-v${{ steps.version.outputs.version }}-Windows-x64-Setup.exe
           if-no-files-found: error
           retention-days: 14
+
