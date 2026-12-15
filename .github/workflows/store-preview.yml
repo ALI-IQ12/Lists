@@ -127,6 +127,55 @@ jobs:
           if [ ! -f test.jks ]; then keytool -genkeypair -keystore test.jks -storepass android -keypass android -dname CN=Emulator -alias test -keyalg RSA -validity 2 >/dev/null; fi
           "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --out ../keyboard.apk aligned.apk
           cd ..
+          set -eu
+          mkdir -p link-preview/out
+          cd link-preview
+          cat >AndroidManifest.xml <<'EOM'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.demo.review">
+           <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+           <application android:label="Review link" android:theme="@android:style/Theme.Material.Light">
+            <activity android:name=".Review" android:exported="true">
+             <intent-filter>
+              <action android:name="android.intent.action.VIEW" />
+              <category android:name="android.intent.category.BROWSABLE" />
+              <category android:name="android.intent.category.DEFAULT" />
+              <data android:scheme="https" />
+              <data android:scheme="http" />
+             </intent-filter>
+            </activity>
+           </application>
+          </manifest>
+          EOM
+          cat >Review.java <<'EOJ'
+          package qa.demo.review;
+          import android.app.Activity;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.widget.*;
+          public class Review extends Activity {
+           @Override public void onCreate(Bundle b){
+            super.onCreate(b);
+            Uri link=getIntent().getData();
+            if(link==null||!"https".equals(link.getScheme())||!"github.com".equals(link.getHost())||!"/RookieEnough/Orion-Data/issues/new".equals(link.getPath())){finish();return;}
+            setTitle("Review Orion Store request");
+            ScrollView page=new ScrollView(this);
+            TextView view=new TextView(this);
+            view.setPadding(30,24,30,24);
+            view.setText("github.com/RookieEnough/Orion-Data\n\n"+link.getQueryParameter("title")+"\n\n"+link.getQueryParameter("body"));
+            view.setContentDescription(link.toString());
+            view.setTextIsSelectable(true);
+            page.addView(view);
+            setContentView(page);
+           }
+          }
+          EOJ
+          "$BT/aapt" package -f -M AndroidManifest.xml -I "$PL" -F unsigned.apk
+          java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -classpath "$PL" -d out Review.java
+          "$BT/d8" --lib "$PL" --min-api 24 --output . out/qa/demo/review/*.class
+          zip -q unsigned.apk classes.dex
+          "$BT/zipalign" -f 4 unsigned.apk aligned.apk
+          "$BT/apksigner" sign --ks ../formtest/test.jks --ks-pass pass:android --out ../review.apk aligned.apk
+          cd ..
           python3 -u - <<'PY'
           import time,subprocess,os,base64,xml.etree.ElementTree as ET,re,sys
           from pathlib import Path
@@ -184,46 +233,104 @@ jobs:
              pause(3)
              return
            print('IME unavailable')
-          def promo():
-           print(adb('install','Qawaemi-v17.5.0.apk'))
-           sh('am','start','-W','-n','com.school.exam_lists/.MainActivity')
-           pause(12)
-           tap(110,1570)
-           tap(227,861)
-           tap(390,785)
-           type_text('\n'.join(['أحمد خالد سالم','إسراء وليد حسن','بتول علي عادل','بلال ياسر عباس','تالا فؤاد جاسم','حسين كريم حيدر','رنا أحمد سعيد','زينب عامر ناصر','سارة سعد محمود','سيف قاسم نزار','علي ناظم هادي','نور طارق سالم']))
-           click('إضافة الأسماء')
-           pause(4)
           
-           tap(250,1570,5)
-           click('المنحنية')
+          import json
+          app={"id":"qawaemi","name":"قوائم الامتحانات الابتدائية","repoUrl":"https://github.com/test-iq11/Lists","githubRepo":"test-iq11/Lists","packageName":"com.school.exam_lists","category":"Education","author":"test-iq11"}
+          icon="https://raw.githubusercontent.com/test-iq11/Lists/main/assets/app_icon.png"
+          desc="أنشئ قوائم الامتحانات للصفوف الابتدائية الستة، واستورد أسماء التلاميذ من Excel، ورتّب خارطة الجلوس بالسحب. اختر من ٤٥ تصميمًا واطبع قوائم الصف أو احفظها بصيغتي PDF وWord. تُحفظ البيانات محليًا ويعمل التطبيق دون إنترنت."
+          urls=["https://raw.githubusercontent.com/test-iq11/Lists/main/metadata/en-US/images/phoneScreenshots/1.png","https://raw.githubusercontent.com/test-iq11/Lists/main/metadata/en-US/images/phoneScreenshots/2.png","https://raw.githubusercontent.com/test-iq11/Lists/main/metadata/en-US/images/phoneScreenshots/3.png","https://raw.githubusercontent.com/test-iq11/Lists/main/metadata/en-US/images/phoneScreenshots/4.png","https://raw.githubusercontent.com/test-iq11/Lists/main/metadata/en-US/images/phoneScreenshots/5.png"]
+          def ui():
+           for i in range(4):
+            try:
+             sh('uiautomator','dump','/sdcard/orion-ui.xml')
+             root=ET.fromstring(adb('exec-out','cat','/sdcard/orion-ui.xml'))
+             rows=[]
+             for v in root.iter('node'):
+              x,y,r,b=[int(a) for a in re.findall(r'\d+',v.get('bounds'))]
+              label=(v.get('text','')+' '+v.get('content-desc','')).strip()
+              rows.append((label,x,y,r,b,v.get('class','').split('.')[-1],v.get('focused')=='true'))
+             if rows:return rows
+            except Exception as e:print('DUMP slow',str(e)[:45])
+            pause(1)
+           return []
+          def show(rows):
+           print("SCREEN",[(s[:56],x,y,r,b,k) for s,x,y,r,b,k,f in rows if s or k=='EditText'][:28])
+          def find_tag(tag,fld=False,scrolls=4):
+           for step in range(scrolls+1):
+            rows=ui()
+            if not rows:raise ValueError('Unable to inspect screen')
+            hits=[u for u in rows if tag.lower() in u[0].lower() and u[4]-u[2]<670]
+            target=None
+            for u in hits:
+             s,x,y,r,b,k,_=u
+             if fld:
+              opts=[v for v in rows if v[5]=='EditText' and v[2]-22<=y<=v[4]+2 and v[4]-v[2]>45]
+              if opts:target=opts[0]
+              elif k=='EditText':target=u
+              elif y<1470:target=(s,x,y,690,b+30,k,False)
+             else:target=u
+             if target:break
+            if target:
+             s,x,y,r,b,k,_=target
+             if y<1460 and b>100 and b-y>=17:
+              print("STEP",tag,'at',x,y,r,b,k,flush=True)
+              return (x+r)//2, (y+b)//2
+            if step<scrolls:
+             sh('input','swipe',45,1350,45,825,650)
+             pause(2)
+           show(rows)
+           raise ValueError(tag)
+          def fill(tag,txt):
+           x,y=find_tag(tag,True)
+           tap(x,y,1.5)
+           type_text(txt)
+          def prepare_form():
+           print(adb('install','review.apk'))
+           sh('cmd','role','add-role-holder','android.app.role.BROWSER','qa.demo.review')
+           print(adb('install','Orion.apk'))
+           sh('monkey','-p','com.orion.store','-c','android.intent.category.LAUNCHER',1)
+           pause(13)
+           for _ in range(4):
+            rows=ui()
+            if any('Submit app' in v[0] for v in rows) or (rows and not any(t in v[0] for v in rows for t in ['Orion Store to send','Native at last','Drag handle','Allow Orion','Welcome to Orion'])):break
+            show(rows)
+            sh('input','keyevent',4)
+            pause(3)
+            if 'com.orion.store' not in sh('dumpsys','window','windows','|','grep','mCurrentFocus'):
+             sh('monkey','-p','com.orion.store','-c','android.intent.category.LAUNCHER',1)
+             pause(4)
+           shot('storefront')
+           tap(*find_tag('Submit app',scrolls=4))
+           tap(*find_tag('Obtainium',scrolls=1))
+           shot('form')
+           show(ui())
+           fill('Obtainium JSON',json.dumps(app,ensure_ascii=False,separators=(',',':')))
+           fill('Icon URL',icon)
+           fill('Release keyword','apk')
+           fill('Description',desc)
+           shot('listing')
+           for i,url in enumerate(urls):
+            fill('Screenshot URL',url)
+            tap(*find_tag('Add screenshot',scrolls=1))
+            print('STEP screenshot',i+1)
+           shot('images')
+           tap(*find_tag('Generate GitHub issue'))
+           shot('confirm')
+           tap(*find_tag('Open GitHub Issue',scrolls=0))
            pause(3)
-           for cnt in range(7):
-            rows=labels()
-            print('SCREEN',[(s[:32],x,y,r,b) for s,x,y,r,b in rows if s.strip()][-19:])
-            name=next(((x,y,r,b) for s,x,y,r,b in rows if 'قمم الجبال' in s and y>=258 and b<1475 and b-y>=350 and x>350),None)
-            if name:
-             x,y,r,b=name
-             buttons=[(x2,y2,r2,b2) for s2,x2,y2,r2,b2 in rows if 'تطبيق' in s2 and x2>370 and b-65<b2<=b and y2>y]
-             if buttons:
-              shot('selected')
-              a,f,c,d=buttons[0]
-              print('PRESS قمم الجبال',a,f,c,d)
-              tap((a+c)//2,(f+d)//2)
-              break
-            swipe(1320,800,780)
-           else:raise Exception('Mountain Peaks not located')
-           click('القائمة الحالية')
-           pause(4)
-           tap(670,1570)
-           shot('home')
-           swipe(1380,440,500)
-           shot('list')
-           tap(400,905)
-           shot('mountains')
-          
-          init()
-          try:promo()
-          except Exception as e:print('CAPTURE_ERROR',e);shot('captureerror');raise
+           shot('handoff')
+           rows=ui()
+           show(rows)
+           link=next((v[0][v[0].index('https://github.com/RookieEnough/Orion-Data/issues/new?'):] for v in rows if 'https://github.com/RookieEnough/Orion-Data/issues/new?' in v[0]),None)
+           if not link:raise ValueError('Review link')
+           print("ISSUE_URL",link.strip(),flush=True)
+          try:
+           init()
+           prepare_form()
+          except Exception as e:
+           print('STORE_ERROR',e)
+           shot('storeerror')
+           show(ui())
+           raise
           PY
 
