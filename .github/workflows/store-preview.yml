@@ -196,16 +196,23 @@ jobs:
            pause(4)
            shot('roster')
            tap(250,1570,5)
-           shot('gallery')
-           tap(569,695)
-           type_text('قمم الجبال')
-           sh('input','keyevent',111)
-           pause(2)
-           swipe(1320,790,600)
-           shot('selected')
-           if not click('تطبيق',False):
-            swipe(1320,890)
-            click('تطبيق')
+           click('المنحنية')
+           pause(3)
+           for cnt in range(7):
+            rows=labels()
+            print('SCREEN',[(s[:32],x,y,r,b) for s,x,y,r,b in rows if s.strip()][-19:])
+            name=next(((x,y,r,b) for s,x,y,r,b in rows if 'قمم الجبال' in s and y>275 and b<1390 and x>350),None)
+            if name:
+             x,y,r,b=name
+             buttons=[(x2,y2,r2,b2) for s2,x2,y2,r2,b2 in rows if 'تطبيق' in s2 and x2>370 and b2>b and y2<b+125]
+             if buttons:
+              shot('selected')
+              a,f,c,d=buttons[0]
+              print('PRESS قمم الجبال',a,f,c,d)
+              tap((a+c)//2,(f+d)//2)
+              break
+            swipe(1320,800,780)
+           else:raise Exception('Mountain Peaks not located')
            click('القائمة الحالية')
            pause(4)
            tap(670,1570)
@@ -214,36 +221,9 @@ jobs:
            shot('list')
            tap(400,905)
            shot('mountains')
-           sh('input','keyevent',4)
-           pause(2)
-           tap(530,1570)
-           shot('library')
-           tap(110,1570)
-           tap(385,594)
-           click('تلميذان')
-           shot('seats')
-           swipe(1330,322)
-           shot('map')
-           click('تكبير')
-           shot('sector')
-          def inspect_store():
-           print(adb('install','Orion.apk'))
-           sh('monkey','-p','com.orion.store','-c','android.intent.category.LAUNCHER',1)
-           pause(15)
-           shot('welcome')
-           if not click('Submit app',False):
-            sh('input','keyevent',4)
-            pause(2)
-            shot('store')
-            click('Submit app',False)
-           shot('submission')
-           print('SCREEN',[(x[:50],a,b,c,d) for x,a,b,c,d in labels() if x.strip()][:22])
-          if __name__=='__main__':
-           try:init()
-           except Exception as e:print('SETUP_ERROR',e)
-           try:promo()
-           except Exception as e:print('CAPTURE_ERROR',e);shot('captureerror')
-           try:inspect_store()
-           except Exception as e:print('STORE_ERROR',e);shot('storeerror')
+          
+          init()
+          try:promo()
+          except Exception as e:print('CAPTURE_ERROR',e);shot('captureerror');raise
           PY
 
