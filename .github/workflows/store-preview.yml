@@ -194,17 +194,17 @@ jobs:
            type_text('\n'.join(['أحمد خالد سالم','إسراء وليد حسن','بتول علي عادل','بلال ياسر عباس','تالا فؤاد جاسم','حسين كريم حيدر','رنا أحمد سعيد','زينب عامر ناصر','سارة سعد محمود','سيف قاسم نزار','علي ناظم هادي','نور طارق سالم']))
            click('إضافة الأسماء')
            pause(4)
-           shot('roster')
+          
            tap(250,1570,5)
            click('المنحنية')
            pause(3)
            for cnt in range(7):
             rows=labels()
             print('SCREEN',[(s[:32],x,y,r,b) for s,x,y,r,b in rows if s.strip()][-19:])
-            name=next(((x,y,r,b) for s,x,y,r,b in rows if 'قمم الجبال' in s and y>275 and b<1390 and x>350),None)
+            name=next(((x,y,r,b) for s,x,y,r,b in rows if 'قمم الجبال' in s and y>=258 and b<1475 and b-y>=350 and x>350),None)
             if name:
              x,y,r,b=name
-             buttons=[(x2,y2,r2,b2) for s2,x2,y2,r2,b2 in rows if 'تطبيق' in s2 and x2>370 and b2>b and y2<b+125]
+             buttons=[(x2,y2,r2,b2) for s2,x2,y2,r2,b2 in rows if 'تطبيق' in s2 and x2>370 and b-65<b2<=b and y2>y]
              if buttons:
               shot('selected')
               a,f,c,d=buttons[0]
