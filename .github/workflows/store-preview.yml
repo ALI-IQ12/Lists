@@ -259,6 +259,7 @@ jobs:
            for step in range(scrolls+1):
             rows=ui()
             if not rows:raise ValueError('Unable to inspect screen')
+            if step==0:show(rows)
             hits=[u for u in rows if tag.lower() in u[0].lower() and u[4]-u[2]<670]
             target=None
             for u in hits:
@@ -272,11 +273,11 @@ jobs:
              if target:break
             if target:
              s,x,y,r,b,k,_=target
-             if y<1460 and b>100 and b-y>=17:
+             if y<1460 and b>100 and b-y>=(48 if fld else 17):
               print("STEP",tag,'at',x,y,r,b,k,flush=True)
               return (x+r)//2, (y+b)//2
             if step<scrolls:
-             sh('input','swipe',45,1350,45,825,650)
+             sh('input','swipe',59,1350,59,855,650)
              pause(2)
            show(rows)
            raise ValueError(tag)
@@ -296,11 +297,12 @@ jobs:
             show(rows)
             sh('input','keyevent',4)
             pause(3)
-            if 'com.orion.store' not in sh('dumpsys','window','windows','|','grep','mCurrentFocus'):
+            if 'com.orion.store' not in sh('dumpsys','activity','activities'):
              sh('monkey','-p','com.orion.store','-c','android.intent.category.LAUNCHER',1)
              pause(4)
            shot('storefront')
            tap(*find_tag('Submit app',scrolls=4))
+           shot('entry')
            tap(*find_tag('Obtainium',scrolls=1))
            shot('form')
            show(ui())
@@ -332,5 +334,10 @@ jobs:
            shot('storeerror')
            show(ui())
            raise
+          
+          for url in [icon,*urls]:
+           data=subprocess.check_output(['curl','-fsSL','--retry','2',url], timeout=40)
+           assert data.startswith(bytes.fromhex('89504e470d0a1a0a'))
+           print('Image OK',url,len(data))
           PY
 
