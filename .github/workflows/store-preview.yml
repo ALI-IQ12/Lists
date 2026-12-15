@@ -1,0 +1,240 @@
+name: Android storefront preview
+on:
+  push:
+    branches: [codex/native-dart]
+    paths: [".github/workflows/store-preview.yml"]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - name: Install Android test environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release download v17.5.0 --pattern 'Qawaemi-v17.5.0.apk'
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs Qawaemi-v17.5.0.apk
+          if [[ ! -w /dev/kvm ]]; then
+            sudo chown "$USER" /dev/kvm
+          fi
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$JAVA_HOME/bin:$ANDROID_HOME/platform-tools:$PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          sdkmanager --install "system-images;android-35;google_apis;x86_64" "emulator" > "$RUNNER_TEMP/sdk.log"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/smoke-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --name smoke --package 'system-images;android-35;google_apis;x86_64' --device pixel_5 --path "$ANDROID_AVD_HOME/smoke.avd"
+          if [[ ! -f "$ANDROID_AVD_HOME/smoke.ini" ]]; then
+            printf 'avd.ini.encoding=UTF-8\npath=%s/smoke.avd\ntarget=android-35\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/smoke.ini"
+          fi
+          test -s "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          sed -i -E '/^hw.lcd.(density|width|height)\s*=/d' "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          printf '\nhw.lcd.width=780\nhw.lcd.height=1688\nhw.lcd.density=320\n' >> "$ANDROID_AVD_HOME/smoke.avd/config.ini"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          "$ANDROID_HOME/emulator/emulator" -list-avds
+      - name: Use the released Android apps in a clean emulator
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -no-audio -no-window -no-boot-anim -no-snapshot -gpu swiftshader -cores 2 -memory 3000 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'tail -n 20 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          ep=$!
+          sleep 5
+          kill -0 "$ep"
+          timeout 90 adb wait-for-device
+          for n in {1..90}; do
+            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          adb shell input keyevent 82
+          adb shell wm size
+          adb shell wm density
+          sleep 20
+          function check_focus() {
+            for i in {1..8}; do
+              focus=$(adb shell dumpsys window | grep -m1 -F 'mCurrentFocus=' || true)
+              echo "FOCUS $focus"
+              if [[ "$focus" == *"com.school.exam_lists/"*".MainActivity"* ]]; then return 0; fi
+              if [[ "$focus" == *"Not Responding"* || "$focus" == *"Application Error"* ]]; then
+                adb shell input tap 340 896
+              elif [[ "$i" == 4 || "$i" == 7 ]]; then
+                adb shell am start -W -n "$pkg/.MainActivity"
+              fi
+              sleep 3
+            done
+            return 1
+          }
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          pkg=com.school.exam_lists
+          echo "ad7a24e715829eab72b2882df960d9fd1cbc5257e48d46b0bd575204e5c06ad1  Qawaemi-v17.5.0.apk" | sha256sum -c -
+          curl -fsSL --retry 2 -o Orion.apk https://github.com/RookieEnough/Orion-Store/releases/download/3.5.7/app-release.apk
+          echo "1f7f0c2c7c1464281833e0793ed58216d888202768b1aad7f672c7c49a511720  Orion.apk" | sha256sum -c -
+          export BT="$ANDROID_HOME/build-tools/36.0.0" PL="$ANDROID_HOME/platforms/android-35/android.jar"
+          set -euo pipefail
+          mkdir -p formtest/res/xml formtest/out
+          cd formtest
+          cat >AndroidManifest.xml <<'EOM'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="qa.demo.keyboard">
+            <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="35"/>
+            <application android:label="Emulator form test" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+              <service android:name=".DemoText" android:permission="android.permission.BIND_INPUT_METHOD" android:exported="true">
+                <intent-filter><action android:name="android.view.InputMethod" /></intent-filter>
+                <meta-data android:name="android.view.im" android:resource="@xml/method" />
+              </service>
+            </application>
+          </manifest>
+          EOM
+          echo '<input-method xmlns:android="http://schemas.android.com/apk/res/android"/>' >res/xml/method.xml
+          cat >DemoText.java <<'EOJ'
+          package qa.demo.keyboard;
+          import android.content.*;
+          import android.os.Build;
+          import android.inputmethodservice.InputMethodService;
+          import android.view.inputmethod.*;
+          import android.util.Base64;
+          import java.nio.charset.StandardCharsets;
+          public class DemoText extends InputMethodService {
+            final BroadcastReceiver type=new BroadcastReceiver(){
+              public void onReceive(Context ctx,Intent i){
+                InputConnection target=getCurrentInputConnection();
+                EditorInfo info=getCurrentInputEditorInfo();
+                if(target==null||info==null||!("com.orion.store".equals(info.packageName)||"com.school.exam_lists".equals(info.packageName)))return;
+                String value=new String(Base64.decode(i.getStringExtra("text"),Base64.DEFAULT),StandardCharsets.UTF_8);
+                target.commitText(value,1);
+                setResultCode(1);
+              }
+            };
+            public void onCreate(){
+              super.onCreate();
+              IntentFilter f=new IntentFilter("qa.demo.TEXT");
+              if(Build.VERSION.SDK_INT>=33)registerReceiver(type,f,Context.RECEIVER_EXPORTED);
+              else registerReceiver(type,f);
+            }
+            public void onDestroy(){unregisterReceiver(type);super.onDestroy();}
+          }
+          EOJ
+          "$BT/aapt" package -f -M AndroidManifest.xml -S res -I "$PL" -F unsigned.apk
+          java -m jdk.compiler/com.sun.tools.javac.Main -source 8 -target 8 -classpath "$PL" -d out DemoText.java
+          "$BT/d8" --lib "$PL" --min-api 24 --output . out/qa/demo/keyboard/*.class
+          zip -q unsigned.apk classes.dex
+          "$BT/zipalign" -f 4 unsigned.apk aligned.apk
+          if [ ! -f test.jks ]; then keytool -genkeypair -keystore test.jks -storepass android -keypass android -dname CN=Emulator -alias test -keyalg RSA -validity 2 >/dev/null; fi
+          "$BT/apksigner" sign --ks test.jks --ks-pass pass:android --out ../keyboard.apk aligned.apk
+          cd ..
+          python3 -u - <<'PY'
+          import time,subprocess,os,base64,xml.etree.ElementTree as ET,re,sys
+          from pathlib import Path
+          def adb(*args):
+           return subprocess.check_output(['adb',*map(str,args)],timeout=90)
+          def sh(*args):return adb('shell',*args).decode().strip()
+          def pause(n=2):time.sleep(n)
+          def shot(key):
+           pause(1)
+           b=adb('exec-out','screencap','-p')
+           data=base64.b64encode(b).decode()
+           Path(key+'.png').write_bytes(b)
+           print('\n'.join('SHOT-'+key+' '+data[i:i+190] for i in range(0,len(data),190)),flush=True)
+          def tap(x,y,n=2):
+           sh('input','tap',x,y)
+           pause(n)
+          def swipe(y,b,dur=540):
+           sh('input','swipe',390,y,390,b,dur)
+           pause(2)
+          def labels():
+           for i in range(3):
+            try:
+             sh('uiautomator','dump','/sdcard/shot-ui.xml')
+             root=ET.fromstring(adb('exec-out','cat','/sdcard/shot-ui.xml'))
+             return [(v.get('text','')+' '+v.get('content-desc',''),*[int(a) for a in re.findall(r'\d+',v.get('bounds'))]) for v in root.iter('node')]
+            except Exception:pause(1)
+           return []
+          def click(q,need=True):
+           rows=labels()
+           for text,x,y,r,b in rows:
+            if q in text and 0<b-y<345 and y<1525:
+             print('PRESS',q,x,y,r,b,flush=True)
+             tap((x+r)//2,(y+b)//2)
+             return True
+           print('MISSING',q,[t.strip()[:42] for t,*_ in rows if t.strip()][:24],flush=True)
+           if need:raise ValueError(q)
+           return False
+          def type_text(text):
+           b=base64.b64encode(text.encode()).decode()
+           for i in range(3):
+            res=sh('am','broadcast','-a','qa.demo.TEXT','-p','qa.demo.keyboard','--es','text',b)
+            if 'result=1' in res:pause(2);return
+            pause(1)
+           raise Exception('Text field not focused')
+          def init():
+           adb('install','keyboard.apk')
+           sh('ime','enable','qa.demo.keyboard/.DemoText')
+           sh('ime','set','qa.demo.keyboard/.DemoText')
+           pause()
+          def promo():
+           print(adb('install','Qawaemi-v17.5.0.apk'))
+           sh('am','start','-W','-n','com.school.exam_lists/.MainActivity')
+           pause(12)
+           tap(110,1570)
+           tap(227,861)
+           tap(390,785)
+           type_text('\n'.join(['أحمد خالد سالم','إسراء وليد حسن','بتول علي عادل','بلال ياسر عباس','تالا فؤاد جاسم','حسين كريم حيدر','رنا أحمد سعيد','زينب عامر ناصر','سارة سعد محمود','سيف قاسم نزار','علي ناظم هادي','نور طارق سالم']))
+           click('إضافة الأسماء')
+           pause(4)
+           shot('roster')
+           tap(250,1570,5)
+           shot('gallery')
+           tap(569,695)
+           type_text('قمم الجبال')
+           sh('input','keyevent',111)
+           pause(2)
+           swipe(1320,790,600)
+           shot('selected')
+           if not click('تطبيق',False):
+            swipe(1320,890)
+            click('تطبيق')
+           click('القائمة الحالية')
+           pause(4)
+           tap(670,1570)
+           shot('home')
+           swipe(1380,440,500)
+           shot('list')
+           tap(400,905)
+           shot('mountains')
+           sh('input','keyevent',4)
+           pause(2)
+           tap(530,1570)
+           shot('library')
+           tap(110,1570)
+           tap(385,594)
+           click('تلميذان')
+           shot('seats')
+           swipe(1330,322)
+           shot('map')
+           click('تكبير')
+           shot('sector')
+          def inspect_store():
+           print(adb('install','Orion.apk'))
+           sh('monkey','-p','com.orion.store','-c','android.intent.category.LAUNCHER',1)
+           pause(15)
+           shot('welcome')
+           if not click('Submit app',False):
+            sh('input','keyevent',4)
+            pause(2)
+            shot('store')
+            click('Submit app',False)
+           shot('submission')
+           print('SCREEN',[(x[:50],a,b,c,d) for x,a,b,c,d in labels() if x.strip()][:22])
+          if __name__=='__main__':
+           init()
+           try:promo()
+           except Exception as e:print('CAPTURE_ERROR',e);shot('captureerror')
+           try:inspect_store()
+           except Exception as e:print('STORE_ERROR',e);shot('storeerror')
+          PY
+
