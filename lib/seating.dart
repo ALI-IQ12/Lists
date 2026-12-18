@@ -9,6 +9,11 @@ class SeatingPage {
   final String group;
   final int index, sector, count;
   final List<Desk> desks;
+  // Negative indices belong to explicitly assigned groups, independent
+  // of how many automatically filled pages precede or follow them.
+  bool get assigned => index < 0;
+  Iterable<Seat> get students => desks.expand((d) => d).whereType<Seat>();
+  Iterable<String> get members => students.map((s) => '${s.grade}:${s.index}');
 
   /// Desk order is top-down in the rightmost lane and bottom-up in
   /// every second lane. The two places within a desk reverse as well.
@@ -54,6 +59,15 @@ class SeatingPlan {
           }
       ];
     }
+    final fixed = config['assignments'];
+    if (fixed is Map) {
+      for (final entry in fixed.entries) {
+        if (entry.value is List) {
+          assignments[entry.key.toString()] =
+              (entry.value as List).whereType<String>().toSet();
+        }
+      }
+    }
     final saved = config['manual'];
     if (saved is Map) {
       for (final entry in saved.entries) {
@@ -97,6 +111,10 @@ class SeatingPlan {
         'sheetSize': quota,
         'sector': first,
         'sheets': sheets,
+        if (assignments.isNotEmpty)
+          'assignments': {
+            for (final e in assignments.entries) e.key: e.value.toList()
+          },
         if (_manual.isNotEmpty)
           'manual': {
             for (final entry in _manual.entries) entry.key: List.of(entry.value)
@@ -105,6 +123,7 @@ class SeatingPlan {
       };
 
   void setPage(SeatingPage p, {int? count, int? sector}) {
+    if (p.assigned) return;
     final rows = sheets.putIfAbsent(p.group, () => []);
     while (rows.length <= p.index) {
       rows.add(<String, dynamic>{});
@@ -164,95 +183,182 @@ class SeatingPlan {
     }
   }
 
+  // Explicit sector membership and temporary seat swaps are separate.
+  // Only grade/roster references are stored, never copied pupil names.
+  final assignments = <String, Set<String>>{};
+  int get capacity => quota == 0 ? defaultQuota : quota;
+  String groupFor(int g) => mixed ? 'mix' : 'class$g';
+
+  Map<String, Seat> get pool => {
+        for (var g = 0; g < rosters.length; g++)
+          for (final i in ids(g))
+            '$g:$i': (
+              grade: g,
+              index: i,
+              number: 0,
+              name: rosters[g][i]['name'] as String
+            )
+      };
+
+  Map<String, Seat> candidates([SeatingPage? editing]) {
+    final choices = pool;
+    for (final page in pages.where((p) => p.assigned && p != editing)) {
+      for (final id in page.members) {
+        choices.remove(id);
+      }
+    }
+    return choices;
+  }
+
+  bool assign(int sector, Iterable<String> members, {SeatingPage? replacing}) {
+    final keys = members.toSet();
+    if (positive(sector) == 0 ||
+        keys.isEmpty ||
+        (replacing != null && !pages.contains(replacing))) return false;
+    final choices = candidates(replacing);
+    if (!keys.every(choices.containsKey)) return false;
+    final scopes = keys.map((k) => groupFor(choices[k]!.grade)).toSet();
+    if (scopes.length != 1 ||
+        pages.any((p) => p.assigned && p.sector == sector && p != replacing))
+      return false;
+    if (replacing != null && replacing.assigned)
+      assignments.remove('${replacing.group}:${replacing.sector}');
+    assignments['${scopes.single}:$sector'] = keys;
+    build();
+    return true;
+  }
+
+  void release(SeatingPage page) {
+    if (!page.assigned) return;
+    assignments.remove('${page.group}:${page.sector}');
+    build();
+  }
+
+  List<Seat> _alternate(Iterable<Seat> members) {
+    final queues = <int, List<Seat>>{};
+    for (final p in members) {
+      queues.putIfAbsent(p.grade, () => []).add(p);
+    }
+    final cursor = {for (final g in queues.keys) g: 0};
+    final result = <Seat>[];
+    int previous = -1;
+    while (true) {
+      int? next;
+      var largest = 0;
+      for (final g in queues.keys) {
+        final count = queues[g]!.length - cursor[g]!;
+        if (count > largest && g != previous) {
+          next = g;
+          largest = count;
+        }
+      }
+      if (next == null) {
+        if (previous >= 0)
+          result.addAll(queues[previous]!.skip(cursor[previous]!));
+        return result;
+      }
+      result.add(queues[next]![cursor[next]!]);
+      cursor[next] = cursor[next]! + 1;
+      previous = next;
+    }
+  }
+
+  void _fill(
+      String group, int index, int sector, List<Seat> members, int start) {
+    final desks = <Desk>[];
+    for (final (i, s) in members.indexed) {
+      final person =
+          (grade: s.grade, index: s.index, number: start + i + 1, name: s.name);
+      if (per == 1) {
+        if (allow &&
+            mixed &&
+            desks.isNotEmpty &&
+            desks.last.first?.grade == person.grade) {
+          desks.add([null]);
+          vacant++;
+        }
+        desks.add([person]);
+      } else if (desks.isNotEmpty &&
+          desks.last.length == 1 &&
+          (!mixed || desks.last.first!.grade != person.grade)) {
+        desks.last.add(person);
+      } else {
+        // Once the other grade runs out, stack single cards in successive
+        // desks. A visible empty partner is added only when requested.
+        desks.add([person]);
+      }
+    }
+    if (allow && per == 2) {
+      for (final desk in desks) {
+        if (desk.length == 1) {
+          desk.add(null);
+          vacant++;
+        }
+      }
+    }
+    gridRows = math.max(gridRows, (desks.length / cols).ceil());
+    final page = SeatingPage(group, index, sector, members.length, desks);
+    pages.add(page);
+    _restoreOrder(page, start);
+  }
+
   void build() {
     pages.clear();
     gridRows = 1;
-    total = 0;
     vacant = 0;
     error = null;
-    final groups = {for (int i = 0; i < rosters.length; i++) i: ids(i)}
-      ..removeWhere((_, v) => v.isEmpty);
-    total = groups.values.fold<int>(0, (n, l) => n + l.length);
+    final people = pool;
+    total = people.length;
     if (total == 0) {
       _manual.clear();
       error = 'اختر أسماء التلاميذ أولًا';
       return;
     }
-    for (final batch in mixed
-        ? [groups]
-        : [
-            for (final e in groups.entries) {e.key: e.value}
-          ]) {
-      final key = mixed ? 'mix' : 'class${batch.keys.first}';
-      final remaining = {for (final e in batch.entries) e.key: e.value.length};
-      final ordered = <Seat>[];
-      var previous = -1;
-      while (true) {
-        int? next;
-        for (final g in batch.keys) {
-          if (g != previous &&
-              remaining[g]! > 0 &&
-              (next == null || remaining[g]! > remaining[next]!)) next = g;
-        }
-        next ??= remaining.keys.where((g) => remaining[g]! > 0).firstOrNull;
-        if (next == null) break;
-        final g = next;
-        final index = batch[g]![batch[g]!.length - remaining[g]!];
-        remaining[g] = remaining[g]! - 1;
-        ordered.add((
-          grade: g,
-          index: index,
-          number: ordered.length + 1,
-          name: rosters[g][index]['name'] as String
-        ));
-        previous = g;
-      }
+    final groups = <String, Map<String, Seat>>{};
+    for (final e in people.entries) {
+      groups.putIfAbsent(groupFor(e.value.grade), () => {})[e.key] = e.value;
+    }
+    final used = <int>{};
+    final offset = <String, int>{};
+    // Reserve named groups first so reducing a quota never moves pupils
+    // out of another teacher's explicitly assigned sector.
+    for (final entry in assignments.entries) {
+      final parts = entry.key.split(':');
+      if (parts.length != 2) continue;
+      final key = parts.first;
+      final sector = positive(int.tryParse(parts.last));
+      final batch = groups[key];
+      if (batch == null || sector == 0 || used.contains(sector)) continue;
+      final chosen = [
+        for (final e in batch.entries)
+          if (entry.value.contains(e.key)) e.value
+      ];
+      if (chosen.isEmpty) continue;
+      batch.removeWhere((id, _) => entry.value.contains(id));
+      used.add(sector);
+      final start = offset[key] ?? 0;
+      _fill(key, -sector, sector, _alternate(chosen), start);
+      offset[key] = start + chosen.length;
+    }
+    var availableSector = first;
+    for (final e in groups.entries) {
+      final key = e.key;
+      final ordered = _alternate(e.value.values);
       var cursor = 0, index = 0;
       while (cursor < ordered.length) {
         final row = sheets[key]?.elementAtOrNull(index);
-        final limit = positive(row?['size'], quota == 0 ? defaultQuota : quota);
+        final limit = positive(row?['size'], capacity);
         final part =
             ordered.sublist(cursor, math.min(cursor + limit, ordered.length));
-        final desks = <Desk>[];
-        // The greedy order alternates grades as long as there is a partner.
-        // When vacancies are off, keep the remaining pupils together. An odd
-        // quota ends with a single named card, never a placeholder.
-        for (final person in part) {
-          if (per == 1) {
-            if (allow &&
-                mixed &&
-                desks.isNotEmpty &&
-                desks.last.first?.grade == person.grade) {
-              desks.add([null]);
-              vacant++;
-            }
-            desks.add([person]);
-          } else if (desks.isNotEmpty &&
-              desks.last.length == 1 &&
-              (!allow || !mixed || desks.last.first!.grade != person.grade)) {
-            desks.last.add(person);
-          } else {
-            desks.add([person]);
-          }
+        while (used.contains(availableSector)) {
+          availableSector++;
         }
-        if (allow && per == 2) {
-          for (final desk in desks) {
-            if (desk.length == 1) {
-              desk.add(null);
-              vacant++;
-            }
-          }
-        }
-        gridRows = math.max(gridRows, (desks.length / cols).ceil());
-        pages.add(SeatingPage(
-            key,
-            index,
-            positive(row?['sector'], first + pages.length),
-            part.length,
-            desks));
-        _restoreOrder(pages.last, cursor);
-        index++;
+        final wanted = positive(row?['sector'], availableSector);
+        final sector = used.contains(wanted) ? availableSector : wanted;
+        used.add(sector);
+        _fill(key, index, sector, part, (offset[key] ?? 0) + cursor);
         cursor += part.length;
+        index++;
       }
     }
     final active = pages.map(_key).toSet();

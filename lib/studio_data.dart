@@ -91,7 +91,7 @@ Map<String, dynamic> makeApprovedStudioDraft({
       };
     });
 
-    final style = paperDesignId(values, template);
+    final style = hasSavedDraft ? paperDesignId(values, template) : 'style-25';
     lists.add({
       'id': studioTemplateId(template),
       'title': template.subject,

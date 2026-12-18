@@ -93,7 +93,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(ApprovedStudio), findsOneWidget);
-    expect(find.text('مساحة العمل'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-campus')), findsOneWidget);
     expect(find.text('الرياضيات'), findsWidgets);
 
     await tester.tap(find.byKey(const ValueKey('nav-3')));
@@ -128,6 +128,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('تكبير المعاينة'), findsOneWidget);
     await tester.tap(find.text('الرئيسية'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('ملف الامتحان'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('ملف الامتحان'));
     await tester.pumpAndSettle();

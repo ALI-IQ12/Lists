@@ -111,111 +111,70 @@ class _StudioDropdownState<T> extends State<_StudioDropdown<T>> {
 
   bool get enabled => widget.onChanged != null && widget.items.isNotEmpty;
 
+  bool expanded = false;
   Future<void> open() async {
-    FocusManager.instance.primaryFocus?.unfocus();
-    var query = '';
-    final result = await _showStudioDialog<T>(
-        context,
-        (dialog) => StatefulBuilder(builder: (context, refresh) {
-              final visible = widget.items.where((item) {
-                final child = item.child;
-                return query.isEmpty ||
-                    child is! Text ||
-                    ar(child.data)
-                        .toLowerCase()
-                        .contains(ar(query).toLowerCase());
-              }).toList();
-              return _StudioDialog(
-                title: Text(widget.decoration.labelText ?? 'اختر'),
-                content: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (widget.items.length > 12) ...[
-                        TextField(
-                            decoration: const InputDecoration(
-                                labelText: 'بحث',
-                                prefixIcon: Icon(Icons.search, size: 18)),
-                            onChanged: (text) =>
-                                refresh(() => query = text.trim())),
-                        const SizedBox(height: 8),
-                      ],
-                      if (visible.isEmpty)
-                        const Padding(
-                            padding: EdgeInsets.all(8),
-                            child: Text('لا توجد خيارات مطابقة.')),
-                      for (final item in visible)
-                        Padding(
-                            padding: const EdgeInsets.only(bottom: 5),
-                            child: Material(
-                              color: item.value == value
-                                  ? const Color(0xffe7f0e9)
-                                  : Colors.white,
-                              shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(8),
-                                  side: BorderSide(
-                                      color: item.value == value
-                                          ? const Color(0xff8dae9c)
-                                          : _line)),
-                              clipBehavior: Clip.antiAlias,
-                              child: Semantics(
-                                  selected: item.value == value,
-                                  button: true,
-                                  child: InkWell(
-                                    onTap: item.enabled
-                                        ? () =>
-                                            Navigator.pop(dialog, item.value)
-                                        : null,
-                                    child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 11, vertical: 9),
-                                        child: Row(children: [
-                                          Expanded(
-                                              child: DefaultTextStyle.merge(
-                                                  style: TextStyle(
-                                                      fontWeight: item.value ==
-                                                              value
-                                                          ? FontWeight.w700
-                                                          : FontWeight.w500),
-                                                  child: item.child)),
-                                          if (item.value == value)
-                                            const Icon(
-                                                Icons.check_circle_outline,
-                                                color: _dark,
-                                                size: 18),
-                                        ])),
-                                  )),
-                            )),
-                    ]),
-              );
-            }));
-    if (result == null || !mounted) return;
+    setState(() => expanded = true);
+    final result = await showModernChoices<T>(context,
+        items: widget.items, selected: value, dark: dark);
+    if (!mounted) return;
+    setState(() => expanded = false);
+    if (result == null) return;
     setState(() => value = result);
     widget.onChanged?.call(result);
   }
 
+  bool get dark =>
+      context.findAncestorStateOfType<_ApprovedStudioState>()?.night ?? false;
   @override
   Widget build(BuildContext context) {
-    final active =
-        widget.items.where((item) => item.value == value).firstOrNull;
+    final active = widget.items.where((e) => e.value == value).firstOrNull;
+    final ink = dark ? Colors.white : _ink;
+    final focus = dark ? const Color(0xff77e3c6) : _green;
+    final shape = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(
+            color: expanded
+                ? focus
+                : dark
+                    ? const Color(0xff395059)
+                    : _line));
     return Semantics(
         button: true,
         label: widget.decoration.labelText,
         child: InkWell(
-          onTap: enabled ? open : null,
-          borderRadius: BorderRadius.circular(8),
-          child: InputDecorator(
-            decoration: widget.decoration.copyWith(
-                enabled: enabled,
-                floatingLabelBehavior: FloatingLabelBehavior.always),
-            child: Row(children: [
-              Expanded(child: active?.child ?? const Text('اختر')),
-              const SizedBox(width: 4),
-              Icon(Icons.keyboard_arrow_down,
-                  color: enabled ? _dark : _muted, size: 19),
-            ]),
-          ),
-        ));
+            onTap: enabled ? open : null,
+            borderRadius: BorderRadius.circular(14),
+            child: InputDecorator(
+                decoration: widget.decoration.copyWith(
+                    enabled: enabled,
+                    filled: true,
+                    fillColor: dark ? const Color(0xff192f39) : Colors.white,
+                    floatingLabelStyle: TextStyle(
+                        color: expanded
+                            ? focus
+                            : dark
+                                ? Colors.white70
+                                : _muted,
+                        fontFamily: 'Cairo',
+                        fontWeight: FontWeight.w700),
+                    enabledBorder: shape,
+                    border: shape,
+                    floatingLabelBehavior: FloatingLabelBehavior.always),
+                child: Row(children: [
+                  Expanded(
+                      child: DefaultTextStyle(
+                          style: TextStyle(
+                              color: enabled ? ink : _muted,
+                              fontSize: 13,
+                              fontFamily: 'Cairo',
+                              fontWeight: FontWeight.w700),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          child: active?.child ?? const Text('اختر'))),
+                  const SizedBox(width: 4),
+                  Icon(expanded ? Icons.expand_less : Icons.expand_more,
+                      color: enabled ? focus : _muted, size: 19)
+                ]))));
   }
 }
 

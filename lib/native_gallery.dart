@@ -173,6 +173,13 @@ extension _NativeGallery on _ApprovedStudioState {
         compare.add(id);
       });
 
+  void setPaperDesign(StudioList item, String id) {
+    item.data['paperStyle'] = id;
+    for (final key in ['borderColor', 'rowColor', 'headingColor']) {
+      item.appearance.remove(key);
+    }
+  }
+
   Future<void> applyTheme(PaperDesign design) async {
     final l = current;
     if (l == null) return;
@@ -187,10 +194,7 @@ extension _NativeGallery on _ApprovedStudioState {
         if (item.data['locked'] == true ||
             (choice == 'list' && item != l) ||
             (choice == 'grade' && item.grade != grade)) continue;
-        item.data['paperStyle'] = design.id;
-        for (final key in ['borderColor', 'rowColor', 'headingColor']) {
-          item.appearance.remove(key);
-        }
+        setPaperDesign(item, design.id);
       }
       compare.clear();
     });

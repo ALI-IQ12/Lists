@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart' show Share, XFile;
 
 import 'app_files.dart';
 import 'exports.dart';
 import 'model.dart';
+import 'modern_picker.dart';
 import 'native_data.dart';
 import 'seating.dart';
 import 'seating_painter.dart';
@@ -26,6 +28,7 @@ part 'native_shell.dart';
 part 'native_home.dart';
 part 'native_roster.dart';
 part 'native_seating.dart';
+part 'native_sectors.dart';
 part 'native_gallery.dart';
 part 'approved_studio_forms.dart';
 part 'approved_studio_exam.dart';
@@ -35,9 +38,9 @@ part 'approved_studio_columns.dart';
 part 'approved_studio_roster.dart';
 
 const _ink = Color(0xff172f33);
-const _dark = Color(0xff142d32);
-const _cream = Color(0xfff5f6f3);
-const _accent = Color(0xfff5a370);
+const _dark = Color(0xff143940);
+const _cream = Color(0xfff1f6f5);
+const _accent = Color(0xffffb078);
 const _line = Color(0xffdde5e2);
 const _canvas = Color(0xffdfe5df);
 const _muted = Color(0xff607573);
@@ -67,7 +70,9 @@ Widget _studioButton(
       ? _accent
       : darkSurface && fill == null
           ? Colors.white24
-          : dark ? const Color(0xff416064) : fill ?? _line;
+          : dark
+              ? const Color(0xff416064)
+              : fill ?? _line;
   final glyph = active ? Icons.check_circle_rounded : icon;
   final label = Row(mainAxisSize: MainAxisSize.min, children: [
     if (glyph != null) ...[
@@ -224,8 +229,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int tab = 0, category = -1;
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
-  bool homeExpanded = false, allLibraryGrades = false;
-  String? pickedHomeGrade;
+  bool allLibraryGrades = false;
   final compare = <String>{};
   final _pageCache = <StudioList, List<PaperPage>>{};
   final _designCache = _ThumbnailCache();
@@ -246,7 +250,6 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     }
     if (!mounted || request != _switchRequest) return;
     setState(() {
-      if (next != 0) homeExpanded = false;
       tab = next;
       showTools = false;
     });
@@ -256,7 +259,6 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   void updateView(VoidCallback fn) => setState(fn);
   void selectNative(StudioList list, {bool edit = false}) {
     setState(() {
-      pickedHomeGrade = null;
       grade = list.grade;
       generalOnly = list.isPrimary;
       selected = list.id;

@@ -38,7 +38,7 @@ class _SeatingScreen extends StatefulWidget {
 }
 
 class _SeatingScreenState extends State<_SeatingScreen> {
-  SeatingPlan get plan => widget.plan;
+  late SeatingPlan plan = widget.plan;
   int index = 0;
   bool busy = false;
   void update(VoidCallback edit) {
@@ -266,128 +266,19 @@ class _SeatingScreenState extends State<_SeatingScreen> {
 
   Future<void> sectors() async {
     final work = SeatingPlan(plan.rosters, plan.toJson());
-    var director = widget.fields['principal']?.toString() ?? '';
-    int amount = work.quota == 0 ? work.defaultQuota : work.quota;
-    int revision = 0;
-    var warning = '';
-    final result = await _floatingPanel<bool>(
+    final principal = await Navigator.push<String>(
         context,
-        (ctx) => StatefulBuilder(builder: (_, refresh) {
-              Widget number(String name, int n, ValueChanged<int> set) =>
-                  TextFormField(
-                      key: ValueKey('$name-$revision'),
-                      initialValue: ar(n),
-                      keyboardType: TextInputType.number,
-                      textAlign: TextAlign.center,
-                      decoration: InputDecoration(labelText: name),
-                      onChanged: (v) {
-                        final k = int.tryParse(en(v.trim()));
-                        refresh(() {
-                          if (k == null || k < 1 || k > 999999) {
-                            warning = 'أدخل عددًا صحيحًا أكبر من صفر';
-                            return;
-                          }
-                          warning = '';
-                          set(k);
-                        });
-                      });
-              return SafeArea(
-                  child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                          14, 16, 14, MediaQuery.viewInsetsOf(ctx).bottom + 10),
-                      child: SizedBox(
-                          height: MediaQuery.sizeOf(ctx).height * .76,
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                const Text('الأوراق والقطاعات',
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 19)),
-                                _gap,
-                                Row(children: [
-                                  Expanded(
-                                      child: number('تلاميذ كل ورقة', amount,
-                                          (n) => amount = n)),
-                                  _space,
-                                  FilledButton(
-                                      onPressed: warning.isNotEmpty
-                                          ? null
-                                          : () => refresh(() {
-                                                work.quota = amount;
-                                                for (final rows
-                                                    in work.sheets.values) {
-                                                  for (final r in rows) {
-                                                    r['size'] = 0;
-                                                  }
-                                                }
-                                                work.build();
-                                                revision++;
-                                              }),
-                                      child: const Text('تطبيق على الكل'))
-                                ]),
-                                _gap,
-                                if (warning.isNotEmpty)
-                                  Text(warning,
-                                      style:
-                                          const TextStyle(color: Colors.red)),
-                                Expanded(
-                                    child: ListView.builder(
-                                        itemCount: work.pages.length + 1,
-                                        itemBuilder: (_, i) {
-                                          if (i == work.pages.length)
-                                            return TextFormField(
-                                                initialValue: director,
-                                                decoration:
-                                                    const InputDecoration(
-                                                        labelText:
-                                                            'اسم مدير المدرسة'),
-                                                onChanged: (s) =>
-                                                    director = s.trim());
-                                          final p = work.pages[i];
-                                          return Padding(
-                                              padding: const EdgeInsets.only(
-                                                  bottom: 12, top: 4),
-                                              child: Row(children: [
-                                                Expanded(
-                                                    child: Text(
-                                                        'الورقة ${ar(i + 1)}\n${p.group == 'mix' ? 'دمج' : grades[int.parse(p.group.substring(5))]}',
-                                                        style: const TextStyle(
-                                                            fontWeight:
-                                                                FontWeight
-                                                                    .bold))),
-                                                Expanded(
-                                                    flex: 2,
-                                                    child: number(
-                                                        'عدد التلاميذ ${ar(i + 1)}',
-                                                        p.count, (n) {
-                                                      work.setPage(p, count: n);
-                                                    })),
-                                                _space,
-                                                Expanded(
-                                                    flex: 2,
-                                                    child: number(
-                                                        'رقم القطاع ${ar(i + 1)}',
-                                                        p.sector,
-                                                        (n) => work.setPage(p,
-                                                            sector: n))),
-                                              ]));
-                                        })),
-                                FilledButton(
-                                    onPressed: warning.isNotEmpty
-                                        ? null
-                                        : () => Navigator.pop(ctx, true),
-                                    child: const Text('حفظ التوزيع'))
-                              ]))));
-            }));
-    if (result == true && mounted)
-      update(() {
-        plan.quota = work.quota;
-        plan.sheets
-          ..clear()
-          ..addAll(work.sheets);
-        widget.fields['principal'] = director;
-      });
+        MaterialPageRoute(
+            builder: (_) => Theme(
+                data: _approvedTheme,
+                child: _SectorEditor(
+                    work, widget.fields['principal']?.toString() ?? ''))));
+    if (principal == null || !mounted) return;
+    update(() {
+      plan = work;
+      index = 0;
+      widget.fields['principal'] = principal;
+    });
   }
 
   Future<void> output(bool print, {bool one = false}) async {
@@ -495,7 +386,7 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                       !plan.allow &&
                                       plan.total > 0)
                                     const Text(
-                                        'يتناوب التلاميذ من صفوف مختلفة، ثم يجلس الباقون بالتتابع.',
+                                        'يتناوب التلاميذ من صفوف مختلفة ما أمكن، ثم يجلس الباقون واحدًا أسفل الآخر.',
                                         style: TextStyle(
                                             fontSize: 12, color: _muted)),
                                   if (plan.vacant > 0)
@@ -504,7 +395,7 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                     FilledButton.icon(
                                         onPressed: sectors,
                                         icon: const Icon(Icons.edit_note),
-                                        label: const Text('الأوراق والقطاعات')),
+                                        label: const Text('القاعات والقطاعات')),
                                     Row(children: [
                                       IconButton(
                                           onPressed: index > 0
@@ -514,7 +405,7 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                                               const Icon(Icons.chevron_right)),
                                       Expanded(
                                           child: Text(
-                                              'الورقة ${ar(index + 1)} من ${ar(pages.length)}',
+                                              'قطاع ${ar(pages[index].sector)} · ${ar(pages[index].count)} تلميذًا\nالورقة ${ar(index + 1)} من ${ar(pages.length)}',
                                               textAlign: TextAlign.center)),
                                       IconButton(
                                           onPressed: index + 1 < pages.length

@@ -103,8 +103,8 @@ class PaperLayout {
     for (final w in weights) {
       xs.add(xs.last - (size.width - 2 * pad) * w / sum);
     }
-    final hf = setting(v, 'headingFont', 11, 7, 18);
-    final heights = List<double>.filled(page.t.h, math.max(20.0, hf * 1.8));
+    final hf = setting(v, 'headingFont', 10, 7, 18);
+    final heights = List<double>.filled(page.t.h, math.max(17.0, hf * 1.55));
     for (final cell in page.t.cells) {
       if (cell.label.isEmpty) continue;
       final cw = xs[cell.x] - xs[cell.x + cell.span];
@@ -115,14 +115,20 @@ class PaperLayout {
                   fontFamily: _pageFont(v),
                   fontFamilyFallback: const ['Roboto'],
                   fontSize: hf,
+                  height: 1.1,
                   fontWeight: FontWeight.bold)),
           textDirection: TextDirection.rtl)
         ..layout(
             maxWidth:
-                cell.dir.isEmpty ? math.max(1.0, cw - 4) : double.infinity);
+                cell.dir.isEmpty ? math.max(1.0, cw - 5) : double.infinity);
       final have =
           heights.skip(cell.y).take(cell.rs).fold<double>(0, (a, b) => a + b);
-      final need = (cell.dir.isEmpty ? tp.height : tp.width) + 8;
+      // Match the rendered line spacing. Long labels wrap or scale within
+      // their own cell instead of expanding every column on the page.
+      final extent = cell.dir.isEmpty
+          ? math.min(tp.height, hf * 3.35 * cell.rs)
+          : math.min(tp.width, hf * 9 * cell.rs);
+      final need = extent + (cell.dir.isEmpty ? 5 : 6);
       tp.dispose();
       if (need > have) heights[cell.y + cell.rs - 1] += need - have;
     }
@@ -358,7 +364,7 @@ class PaperPainter extends CustomPainter {
     final hf = setting(v, 'headerFont', 13, 8, 20),
         ff = setting(v, 'footerFont', 12, 7, 18),
         cf = setting(v, 'cellFont', 11, 7, 18),
-        tf = setting(v, 'headingFont', 11, 7, 18);
+        tf = setting(v, 'headingFont', 10, 7, 18);
 
     canvas.save();
     canvas.scale(actual.width / s.width, actual.height / s.height);
@@ -663,15 +669,17 @@ class FullPaperPreview extends StatefulWidget {
   final List<PaperPage> pages;
   final ui.Image logo;
   final ui.Image? stamp;
+  final int initialPage;
+  final VoidCallback? onEdit, onPrint;
   const FullPaperPreview(
-      {super.key, required this.pages, required this.logo, this.stamp});
+      {super.key, required this.pages, required this.logo, this.stamp, this.initialPage=0, this.onEdit, this.onPrint});
   @override
   State<FullPaperPreview> createState() => _FullPaperPreviewState();
 }
 
 class _FullPaperPreviewState extends State<FullPaperPreview> {
-  int index = 0;
-  final controller = PageController();
+  late int index = widget.initialPage;
+  late final controller = PageController(initialPage:index);
   @override
   void dispose() {
     controller.dispose();
@@ -681,6 +689,10 @@ class _FullPaperPreviewState extends State<FullPaperPreview> {
   @override
   Widget build(BuildContext context) => Scaffold(
       appBar: AppBar(
+          actions: [
+            if (widget.onEdit != null) IconButton(tooltip:'تحرير',icon:const Icon(Icons.edit_outlined),onPressed:(){Navigator.pop(context);widget.onEdit!();}),
+            if (widget.onPrint != null) IconButton(tooltip:'طباعة',icon:const Icon(Icons.print_outlined),onPressed:(){Navigator.pop(context);widget.onPrint!();}),
+          ],
           title: Text('معاينة ${ar(index + 1)} / ${ar(widget.pages.length)}')),
       body: PageView.builder(
           controller: controller,

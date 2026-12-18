@@ -237,7 +237,7 @@ Map<String, String> defaults() => {
       'pad': '4',
       'logoSize': '16',
       'headerFont': '13',
-      'headingFont': '11',
+      'headingFont': '10',
       'cellFont': '11',
       'footerFont': '12',
       'lineWidth': '0.85',
