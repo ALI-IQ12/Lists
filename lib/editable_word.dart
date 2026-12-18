@@ -42,7 +42,10 @@ Future<Uint8List> makeEditableDocx(
     }
     final design = PaperDesignCatalog.find(paperDesignId(page.v, page.t));
     if (design != null && page.v['show-ornaments'] != 'off') {
-      await add(design.id, design.art);
+      for (final side in ['top', 'bottom']) {
+        final part = ornament(page, design, side)!;
+        await add(part.id, part.art);
+      }
     }
   }
   final doc = _WordFile(media);
@@ -84,10 +87,11 @@ String _paragraph(String value,
     bool newPage = false,
     String? background,
     String align = 'center',
+    String family = 'Arial',
     String art = ''}) {
   final rtl = RegExp(r'[ء-ي]').hasMatch(value);
   final safe = value.replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '');
-  return '''<w:p><w:pPr>${newPage ? '<w:pageBreakBefore/>' : ''}${_shading(background)}${rtl ? '<w:bidi/>' : ''}<w:spacing w:before="0" w:after="0" w:line="$line" w:lineRule="exact"/><w:jc w:val="$align"/></w:pPr>$art<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/>${bold ? '<w:b/><w:bCs/>' : ''}<w:color w:val="$ink"/><w:sz w:val="$size"/><w:szCs w:val="$size"/>${rtl ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(safe)}</w:t></w:r></w:p>''';
+  return '''<w:p><w:pPr>${newPage ? '<w:pageBreakBefore/>' : ''}${_shading(background)}${rtl ? '<w:bidi/>' : ''}<w:spacing w:before="0" w:after="0" w:line="$line" w:lineRule="exact"/><w:jc w:val="$align"/></w:pPr>$art<w:r><w:rPr><w:rFonts w:ascii="$family" w:hAnsi="$family" w:cs="$family"/>${bold ? '<w:b/><w:bCs/>' : ''}<w:color w:val="$ink"/><w:sz w:val="$size"/><w:szCs w:val="$size"/>${rtl ? '<w:rtl/>' : ''}</w:rPr><w:t xml:space="preserve">${x(safe)}</w:t></w:r></w:p>''';
 }
 
 class _WordFile {
@@ -123,16 +127,15 @@ class _WordFile {
     final ink = _wordColor(v, 'textColor') ??
         _rgb(design?.ink ?? const ui.Color(0xff111111));
     final art = StringBuffer();
-    final ornaments = design != null &&
-        v['show-ornaments'] != 'off' &&
-        media.containsKey(design.id);
+    final ornaments = design != null && v['show-ornaments'] != 'off';
     if (ornaments) {
       final top = math.min(width * 154 / 790, layout.metadataTop - 2);
       final bottom = math.min(width * 126 / 790, height - layout.footerTop + 8);
-      art.write(picture(design.id, ui.Rect.fromLTWH(0, 0, width, top),
-          crop: '<a:srcRect b="44934"/>'));
       art.write(picture(
-          design.id, ui.Rect.fromLTWH(0, height - bottom, width, bottom),
+          ornament(page, design, 'top')!.id, ui.Rect.fromLTWH(0, 0, width, top),
+          crop: '<a:srcRect b="44934"/>'));
+      art.write(picture(ornament(page, design, 'bottom')!.id,
+          ui.Rect.fromLTWH(0, height - bottom, width, bottom),
           crop: '<a:srcRect t="55066"/>'));
     }
     final header = v['show-header'] != 'off';
@@ -229,7 +232,7 @@ class _WordFile {
         : (design?.dotted ?? false)
             ? 'dotted'
             : 'single';
-    final headingColor = _wordColor(v, 'headingColor');
+    final headingColor = _rgb(darkHeading(page, design));
     final rowColor = _wordColor(v, 'rowColor');
     final textColor = _wordColor(v, 'textColor');
     final background = _wordColor(v, 'backgroundColor') ??
@@ -267,27 +270,60 @@ class _WordFile {
     }
 
     void cell(int col, String value, PaperTone? tone,
-        {Cell? heading, bool continued = false,int bodySpan=1,int bodyRows=1}) {
+        {Cell? heading,
+        bool continued = false,
+        int bodySpan = 1,
+        int bodyRows = 1,
+        int r = 0}) {
       final header = heading != null;
       final span = heading?.span ?? bodySpan;
       final width = grid[col] - grid[col + span];
-      final fill = (header ? headingColor : rowColor) ??
-          (tone != null && tone.fill.a > 0 ? _rgb(tone.fill) : background);
-      final color =
-          textColor ?? (tone != null && tone.ink.a > 0 ? _rgb(tone.ink) : ink);
-      final vertical = header && heading.dir.isNotEmpty;
+      final format =
+          header ? headerFormat(page, heading) : page.cellStyle(r, col);
+      String? hex(dynamic c) {
+        final color = sheetInk(c);
+        return color == null ? null : _rgb(color);
+      }
+
+      final fill = header
+          ? headingColor
+          : hex(format['bg']) ??
+              ((r - page.start).isOdd ? rowColor : null) ??
+              (tone != null && tone.fill.a > 0 ? _rgb(tone.fill) : background);
+      final color = header
+          ? 'FFFFFF'
+          : hex(format['fg']) ??
+              textColor ??
+              (tone != null && tone.ink.a > 0 ? _rgb(tone.ink) : ink);
+      final vertical = format['dir'] == null
+          ? header && heading.dir.isNotEmpty
+          : format['dir'] == 1;
+      final family = switch (format['font'] ??
+          page.formatting?['layout']
+              ?[header ? 'headingFamily' : 'bodyFamily']) {
+        'Cairo' => 'Cairo',
+        'Noto' => 'Noto Sans Arabic',
+        'serif' => 'Times New Roman',
+        'Roboto' => 'Roboto',
+        _ => 'Arial'
+      };
+      final font = format['size'] is num
+          ? ((format['size'] as num) * 1.5).round()
+          : header
+              ? headingSize
+              : cellSize;
       final stacked = vertical && RegExp(r'[ء-ي]').hasMatch(value);
       final height = header
           ? layout.ys[heading.y + heading.rs] - layout.ys[heading.y]
-          : layout.rowHeight;
+          : layout.rowRect(r, col).height;
       body.write('<w:tc><w:tcPr><w:tcW w:w="$width" w:type="dxa"/>');
       if (span > 1) body.write('<w:gridSpan w:val="$span"/>');
-      if ((header && heading.rs > 1) || bodyRows>1)
+      if ((header && heading.rs > 1) || bodyRows > 1)
         body.write('<w:vMerge w:val="${continued ? 'continue' : 'restart'}"/>');
       body.write(_shading(fill));
       if (vertical && !stacked)
         body.write(
-            '<w:textDirection w:val="${heading.dir == 'tbRl' ? 'tbRl' : 'btLr'}"/>');
+            '<w:textDirection w:val="${heading?.dir == 'tbRl' ? 'tbRl' : 'btLr'}"/>');
       body.write('<w:vAlign w:val="center"/></w:tcPr>');
       final double room = vertical && !stacked ? width / 15 : height;
       final double length = vertical && !stacked ? height : width / 15;
@@ -315,22 +351,24 @@ class _WordFile {
           ..add(value.substring(cut + 1));
       }
       final longest = lines.fold<int>(1, (n, s) => math.max(n, s.length));
-      final fit = header ? ((length - 3) / (longest * .39)).floor() : cellSize;
+      final fit = header ? ((length - 3) / (longest * .39)).floor() : font;
       final size = math.max(
           9,
-          math.min(math.min(header ? headingSize : cellSize, fit),
+          math.min(math.min(font, fit),
               ((room - 1) * 15 / (13.5 * lines.length)).floor()));
       for (final part in lines) {
         body.write(_paragraph(part,
             size: size,
             line: (size * 13.5).floor(),
             ink: color,
-            bold: header || v['bodyBold'] == 'on',
-            align: header || col == 0
+            family: family,
+            bold:
+                (format['bold'] as bool?) ?? (header || v['bodyBold'] == 'on'),
+            align: col == 0
                 ? 'center'
-                : switch (v['bodyAlign']) {
+                : switch (format['align'] ?? v['bodyAlign']) {
                     'right' => 'right',
-                    'end' => 'left',
+                    'left' || 'end' => 'left',
                     _ => 'center'
                   }));
       }
@@ -358,12 +396,23 @@ class _WordFile {
       body.write('</w:tr>');
     }
     for (int r = page.start; r < page.end; r++) {
-      row(layout.rowRect(r,0).height);
+      row(layout.rowRect(r, 0).height);
       for (int c = t.cols - 1; c >= 0; c--) {
-        final block=layout.merges[(r,c)];
-        if(block!=null && c!=block.c)continue;
-        final continuation=block!=null && block.r!=r;
-        cell(c,continuation?'':page.value(r,c),design?.row(r-page.start,roles[c]),continued:continuation,bodySpan:block?.width??1,bodyRows:block?.height??1);
+        final block = layout.merges[(r, c)];
+        if (block != null && c != block.c) continue;
+        final continuation = block != null && block.r != r;
+        cell(
+            c,
+            continuation
+                ? ''
+                : page.formatting != null && c == 1 && page.t.nameCol == 2
+                    ? en(page.value(r, c))
+                    : page.value(r, c),
+            design?.row(r - page.start, roles[c]),
+            r: block?.r ?? r,
+            continued: continuation,
+            bodySpan: block?.width ?? 1,
+            bodyRows: block?.height ?? 1);
       }
       body.write('</w:tr>');
     }

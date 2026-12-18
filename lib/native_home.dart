@@ -439,7 +439,6 @@ extension _NativeHome on _ApprovedStudioState {
                   [
                     '${ar(count)} تلميذًا',
                     'الصف $grade',
-                    if (item.section.isNotEmpty) 'شعبة ${item.section}'
                   ].join(' · '),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: homeMuted, fontSize: 12, height: 1.6))
@@ -496,6 +495,8 @@ extension _NativeHome on _ApprovedStudioState {
 
   Widget homePage() {
     final active = current, choices = studioListsForGrade(lists, grade);
+    final byId = {for (final l in choices) l.id: l};
+    const batch = _ApprovedStudioState._allChoice;
     final pages = active == null ? <PaperPage>[] : pagesFor(active);
     final count = pupils
         .where((p) => (p['name'] ?? '').toString().trim().isNotEmpty)
@@ -515,14 +516,21 @@ extension _NativeHome on _ApprovedStudioState {
       _space,
       Expanded(
           flex: 123,
-          child: homeMenu<StudioList>(
+          child: homeMenu<String>(
               'home-list',
-              active == null ? 'اختر القائمة' : listName(active),
-              choices,
-              active,
-              listName,
-              (l) => subject(l, size: 31),
-              pickHome))
+              active == null ? 'اختر القائمة' : active.title,
+              [if (choices.isNotEmpty) batch, ...byId.keys],
+              active?.id,
+              (id) => id == batch ? 'جميع القوائم' : listName(byId[id]!),
+              (id) => id == batch
+                  ? badge(Icons.library_books_outlined, 1, size: 31)
+                  : subject(byId[id]!, size: 31), (id) {
+            if (id == batch) {
+              viewWholeGrade();
+            } else {
+              pickHome(byId[id]!);
+            }
+          }))
     ]);
     final shortcuts = Column(children: [
       Row(children: [

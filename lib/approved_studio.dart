@@ -5,12 +5,14 @@ import 'dart:ui' as ui;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/services.dart';
 import 'package:printing/printing.dart';
 import 'package:share_plus/share_plus.dart' show Share, XFile;
 
 import 'app_files.dart';
 import 'exports.dart';
+import 'editor_format.dart';
 import 'model.dart';
 import 'modern_picker.dart';
 import 'native_data.dart';
@@ -25,6 +27,10 @@ import 'studio_interface.dart';
 import 'studio_trash.dart';
 
 part 'native_shell.dart';
+part 'modern_editor.dart';
+part 'entry_grid.dart';
+part 'modern_cells.dart';
+part 'modern_style.dart';
 part 'native_home.dart';
 part 'native_roster.dart';
 part 'native_seating.dart';
@@ -229,6 +235,33 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int tab = 0, category = -1;
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
+  bool focusMode = false,
+      directEdit = true,
+      picking = false,
+      restoringEdit = false;
+  int designTab = 0;
+  double paperZoom = 1;
+  CellPoint? firstCell;
+  RecordData? formatBrush;
+  final backEdits = <String>[], forwardEdits = <String>[];
+  void resetSelection() {
+    firstCell = null;
+    formatBrush = null;
+    picking = false;
+  }
+
+  void resetEditor() {
+    if (allGrade) pageIndex = 0;
+    allGrade = false;
+    resetSelection();
+    focusMode = false;
+    paperZoom = 1;
+    showTools = false;
+    table = false;
+    backEdits.clear();
+    forwardEdits.clear();
+  }
+
   bool allLibraryGrades = false;
   final compare = <String>{};
   final _pageCache = <StudioList, List<PaperPage>>{};
@@ -250,6 +283,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     }
     if (!mounted || request != _switchRequest) return;
     setState(() {
+      if (tab != next) resetEditor();
       tab = next;
       showTools = false;
     });
@@ -259,6 +293,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   void updateView(VoidCallback fn) => setState(fn);
   void selectNative(StudioList list, {bool edit = false}) {
     setState(() {
+      if (allGrade || selected != list.id) resetEditor();
       grade = list.grade;
       generalOnly = list.isPrimary;
       selected = list.id;
@@ -371,7 +406,21 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   Future<bool> change(VoidCallback update) async {
     _designCache.clear();
     _pageCache.clear();
-    setState(update);
+    final before = tab == 2 && widget.compactNavigation && !restoringEdit
+        ? jsonEncode(snapshot())
+        : null;
+    final previous = selected;
+    setState(() {
+      update();
+      if (before != null) {
+        if (selected != previous) {
+          resetEditor();
+        } else {
+          rememberChange(backEdits, before);
+          forwardEdits.clear();
+        }
+      }
+    });
     if (current case final list?) rememberedLists[scope] = list.id;
     try {
       await saveDraft();
@@ -557,12 +606,15 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     });
   }
 
-  void preview(List<PaperPage> pages) =>
+  void preview(List<PaperPage> pages, {int initialPage = 0}) =>
       Navigator.of(context).push<void>(MaterialPageRoute(
         builder: (_) => Theme(
             data: _approvedTheme,
             child: FullPaperPreview(
-                pages: pages, logo: widget.logo, stamp: widget.stamp)),
+                initialPage: initialPage,
+                pages: pages,
+                logo: widget.logo,
+                stamp: widget.stamp)),
       ));
 
   Widget action(String label, VoidCallback? callback,

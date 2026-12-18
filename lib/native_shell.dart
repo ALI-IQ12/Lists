@@ -89,39 +89,43 @@ extension _NativeShell on _ApprovedStudioState {
             return StatefulBuilder(builder: (_, refresh) {
               final matches =
                   rows.where((r) => norm(r.$2).contains(norm(needle))).toList();
+              final phone = MediaQuery.sizeOf(ctx).width <= 780;
               return Dialog(
-                  insetPadding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                  constraints: const BoxConstraints(maxWidth: 460),
+                  alignment: phone ? Alignment.bottomCenter : Alignment.center,
+                  insetPadding: phone
+                      ? const EdgeInsets.only(top: 12)
+                      : const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 20),
+                  constraints: BoxConstraints(
+                      maxWidth: phone ? double.infinity : 460,
+                      maxHeight: MediaQuery.sizeOf(ctx).height * .92),
                   backgroundColor: surface,
                   surfaceTintColor: Colors.transparent,
                   clipBehavior: Clip.antiAlias,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20)),
+                      borderRadius: phone
+                          ? const BorderRadius.vertical(
+                              top: Radius.circular(20))
+                          : BorderRadius.circular(20)),
                   child: Theme(
                       data: _approvedTheme,
                       child: Column(mainAxisSize: MainAxisSize.min, children: [
                         Container(
-                            color: _brand,
+                            color: surface,
                             padding: const EdgeInsetsDirectional.fromSTEB(
                                 16, 6, 6, 6),
                             child: Row(children: [
-                              Container(
-                                  width: 4,
-                                  height: 20,
-                                  decoration: BoxDecoration(
-                                      color: _orange,
-                                      borderRadius: BorderRadius.circular(6))),
+                              badge(Icons.list_alt_rounded, 1, size: 38),
                               const SizedBox(width: 10),
                               Expanded(
                                   child: label(title,
-                                      color: Colors.white, size: 16)),
+                                      color: foreground, size: 16)),
                               IconButton(
                                   tooltip: 'إغلاق',
                                   onPressed: () => Navigator.pop(ctx),
-                                  icon: const Icon(Icons.close,
-                                      color: Colors.white))
+                                  icon: Icon(Icons.close, color: foreground))
                             ])),
+                        Divider(height: 1, color: homeLine),
                         if (rows.length > 12)
                           Padding(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
@@ -212,15 +216,42 @@ extension _NativeShell on _ApprovedStudioState {
       ],
       active: value ?? grade);
 
+  Future<void> viewWholeGrade() async {
+    if (tab != 2) await switchTab(2);
+    if (!mounted || tab != 2 || current == null) return;
+    updateView(() {
+      resetEditor();
+      pageIndex = 0;
+      allGrade = true;
+    });
+  }
+
   Future<void> pickList({bool edit = false}) async {
-    final result = await menu(
-        'تغيير القائمة',
+    final batch = tab == 2 && current != null;
+    final result = await menu<String>(
+        batch ? 'المادة أو القائمة' : 'تغيير القائمة',
         [
-          for (final l in lists)
-            (l, 'الصف ${l.grade} · ${l.title}', Icons.table_chart_outlined)
+          if (batch)
+            (
+              _ApprovedStudioState._allChoice,
+              'جميع القوائم',
+              Icons.library_books_outlined
+            ),
+          for (final l in lists.where((l) => !batch || l.grade == grade))
+            (
+              l.id,
+              batch ? listName(l) : 'الصف ${l.grade} · ${l.title}',
+              Icons.table_chart_outlined
+            )
         ],
-        active: current);
-    if (result != null && mounted) selectNative(result, edit: edit);
+        active: allGrade ? _ApprovedStudioState._allChoice : current?.id);
+    if (result == null || !mounted) return;
+    if (result == _ApprovedStudioState._allChoice) {
+      await viewWholeGrade();
+      return;
+    }
+    final target = lists.where((l) => l.id == result).firstOrNull;
+    if (target != null) selectNative(target, edit: edit);
   }
 
   Future<void> backupNow() async {
@@ -238,6 +269,8 @@ extension _NativeShell on _ApprovedStudioState {
       ('identity', 'هوية المدرسة', Icons.business_outlined),
       ('staff', 'المعلمون ومرشد الصف', Icons.groups_outlined),
       ('seats', 'خارطة الجلوس', Icons.grid_view),
+      ('roster', 'سجل التلاميذ', Icons.people_outline),
+      ('print', 'مركز الطباعة', Icons.print_outlined),
       ('history', 'سجل التعديلات', Icons.history),
       ('backup', 'تنزيل نسخة احتياطية', Icons.save_alt),
       ('restore', 'استعادة نسخة احتياطية', Icons.file_open_outlined),
@@ -268,32 +301,38 @@ extension _NativeShell on _ApprovedStudioState {
         case 'restore':
           if (await confirm('استبدال بيانات المدرسة بالنسخة المحفوظة؟'))
             await widget.onRestore?.call();
+        case 'roster':
+          await switchTab(4);
+        case 'print':
+          await printCenter();
         case 'history':
-          final previous = await widget.revisions?.call() ?? [];
-          if (!mounted) return;
-          if (previous.length < 2) {
-            notify('لا توجد تعديلات سابقة بعد');
-            return;
-          }
-          final rev = await menu<int>('سجل التعديلات', [
-            for (final stamp in previous.skip(1))
-              (
-                stamp,
-                ar(DateTime.fromMillisecondsSinceEpoch(stamp)
-                    .toString()
-                    .split('.')
-                    .first),
-                Icons.restore
-              )
-          ]);
-          if (rev != null &&
-              mounted &&
-              await confirm('استعادة بيانات هذه اللحظة؟'))
-            await widget.restoreRevision?.call(rev);
+          await revisionHistory();
       }
     } catch (_) {
       if (mounted) notify('تعذّر إكمال العملية. تحقّق من الملف.');
     }
+  }
+
+  Future<void> revisionHistory() async {
+    final previous = await widget.revisions?.call() ?? [];
+    if (!mounted) return;
+    if (previous.length < 2) {
+      notify('لا توجد تعديلات سابقة بعد');
+      return;
+    }
+    final rev = await menu<int>('سجل التعديلات', [
+      for (final stamp in previous.skip(1))
+        (
+          stamp,
+          ar(DateTime.fromMillisecondsSinceEpoch(stamp)
+              .toString()
+              .split('.')
+              .first),
+          Icons.restore
+        )
+    ]);
+    if (rev != null && mounted && await confirm('استعادة بيانات هذه اللحظة؟'))
+      await widget.restoreRevision?.call(rev);
   }
 
   Widget search(String initial, String hint, ValueChanged<String> onChanged) =>
@@ -306,6 +345,7 @@ extension _NativeShell on _ApprovedStudioState {
               filled: true,
               fillColor: Colors.white,
               prefixIcon: const Icon(Icons.search, size: 21)));
+  bool get desktop => MediaQuery.sizeOf(context).width >= 980;
   Widget topBar() {
     final narrow = MediaQuery.sizeOf(context).width < 366;
     Widget topIcon(IconData icon, String name, VoidCallback action) => SizedBox(
@@ -341,6 +381,27 @@ extension _NativeShell on _ApprovedStudioState {
                 Expanded(
                     child: label('قوائمي',
                         size: narrow ? 17 : 21, color: Colors.white, lines: 1)),
+                if (desktop) ...[
+                  for (final (i, item) in _tabs.indexed)
+                    Expanded(
+                        flex: 1,
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: TextButton.icon(
+                                key: ValueKey('nav-$i'),
+                                onPressed: () => switchTab(i),
+                                style: TextButton.styleFrom(
+                                    foregroundColor:
+                                        tab == i ? _orange : Colors.white,
+                                    backgroundColor:
+                                        tab == i ? Colors.white10 : null),
+                                icon: Icon(item.$2, size: 18),
+                                label: Text(item.$1,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13))))),
+                  const Spacer()
+                ],
                 topIcon(Icons.search, 'بحث في القوائم', () {
                   openLibrary();
                 }),
@@ -425,10 +486,15 @@ extension _NativeShell on _ApprovedStudioState {
       children: children);
   Widget nativeScaffold() {
     final busy = progress != null;
+    final focused = tab == 2 && focusMode;
     return PopScope(
         canPop: false,
         onPopInvokedWithResult: (popped, _) async {
           if (popped || progress != null) return;
+          if (focused) {
+            updateView(() => focusMode = false);
+            return;
+          }
           if (tab != 0) {
             switchTab(0);
             return;
@@ -451,21 +517,22 @@ extension _NativeShell on _ApprovedStudioState {
                 child: Scaffold(
                     backgroundColor: background,
                     resizeToAvoidBottomInset: true,
-                    bottomNavigationBar:
-                        MediaQuery.viewInsetsOf(context).bottom > 0
-                            ? null
-                            : IgnorePointer(ignoring: busy, child: navBar()),
+                    bottomNavigationBar: desktop ||
+                            focused ||
+                            MediaQuery.viewInsetsOf(context).bottom > 0
+                        ? null
+                        : IgnorePointer(ignoring: busy, child: navBar()),
                     body: Stack(children: [
                       Column(children: [
-                        topBar(),
+                        if (!focused) topBar(),
                         Expanded(
                             child: SafeArea(
-                                top: false,
+                                top: focused,
                                 bottom: false,
                                 child: Center(
                                     child: ConstrainedBox(
-                                        constraints: const BoxConstraints(
-                                            maxWidth: 1050),
+                                        constraints: BoxConstraints(
+                                            maxWidth: tab == 2 ? 1560 : 1120),
                                         child: switch (tab) {
                                           1 => libraryPage(),
                                           2 => editorPage(),
@@ -523,9 +590,6 @@ extension _NativeShell on _ApprovedStudioState {
             Icon(Icons.push_pin_outlined, size: 16, color: foreground),
           if (l.data['locked'] == true)
             Icon(Icons.lock_outline, size: 16, color: foreground),
-          if (library && selected)
-            Icon(Icons.check_circle_rounded,
-                color: night ? _orange : _green, size: 18),
           if (library)
             IconButton(
                 onPressed: () => listOptions(l),
@@ -534,7 +598,7 @@ extension _NativeShell on _ApprovedStudioState {
             Icon(selected ? Icons.check_circle : Icons.chevron_left,
                 color: selected ? (night ? _orange : _green) : foreground)
         ]),
-        color: selected ? (night ? const Color(0xff254b50) : _mint) : null,
+        color: !library && selected ? tinted : null,
         pad: 10,
         tap: () => l.data['status'] == null
             ? selectNative(l, edit: true)
@@ -557,12 +621,16 @@ extension _NativeShell on _ApprovedStudioState {
           Icons.push_pin_outlined
         ),
         ('lock', locked ? 'فتح القفل' : 'قفل القائمة', Icons.lock_outline),
-        ('copy', 'نسخ القائمة', Icons.copy_outlined),
+        ('copy', 'إنشاء نسخة مطابقة', Icons.copy_outlined),
+        ('style', 'نسخ التصميم فقط', Icons.format_paint_outlined),
+        ('names', 'نسخ الأسماء فقط', Icons.people_outline),
         if (!locked) ...[
+          ('rename', 'تغيير الاسم', Icons.edit_outlined),
+          ('move', 'نقل إلى صف آخر', Icons.swap_horiz),
           ('edit', 'إعدادات القائمة', Icons.tune),
           ('hidden', 'إخفاء', Icons.visibility_off_outlined),
           ('archive', 'نقل إلى الأرشيف', Icons.archive_outlined),
-          ('trash', 'نقل إلى المحذوفات', Icons.delete_outline)
+          ('advanced', 'خيارات متقدمة', Icons.more_horiz)
         ]
       ]
     ]);
@@ -575,8 +643,23 @@ extension _NativeShell on _ApprovedStudioState {
       selectNative(l, edit: true);
       return;
     }
-    if (result == 'trash') {
-      await moveToTrash(l);
+    if (result == 'style') {
+      await copyStyle(l);
+      return;
+    }
+    if (result == 'names' || result == 'move') {
+      await transferList(l, result == 'names');
+      return;
+    }
+    if (result == 'rename') {
+      final title = await askText('اسم القائمة', l.title, required: true);
+      if (mounted && title != null) await change(() => l.data['title'] = title);
+      return;
+    }
+    if (result == 'advanced') {
+      final choice = await menu('خيارات متقدمة',
+          [('trash', 'نقل إلى المحذوفات', Icons.delete_outline)]);
+      if (mounted && choice == 'trash') await moveToTrash(l);
       return;
     }
     if ((result == 'archive' || result == 'hidden') && lists.length < 2) {
@@ -613,6 +696,92 @@ extension _NativeShell on _ApprovedStudioState {
             grade = next.grade;
           }
       }
+    });
+  }
+
+  Future<void> transferList(StudioList l, bool namesOnly) async {
+    final target =
+        await menu(namesOnly ? 'نسخ الأسماء إلى صف' : 'نقل القائمة إلى صف', [
+      for (final g in grades)
+        if (g != l.grade) (g, 'الصف $g', Icons.school_outlined)
+    ]);
+    if (target == null || !mounted) return;
+    final group = registerFor(draft, lists, target);
+    String name(RecordData item) => (item['name'] ?? '').toString().trim();
+    if (namesOnly) {
+      final seen = group.map(name).map(norm).toSet();
+      final add = [
+        for (final row in l.rows)
+          if (name(row).isNotEmpty && seen.add(norm(name(row))))
+            <String, dynamic>{'name': name(row), 'code': ''}
+      ];
+      if (add.isEmpty) {
+        notify('لا توجد أسماء جديدة لنسخها');
+        return;
+      }
+      if (!await confirm(
+              'إضافة ${ar(add.length)} أسماء إلى الصف $target دون درجات أو أرقام قيد؟') ||
+          !mounted) return;
+      await change(() => applyRegister(draft, lists, target, [
+            ...group,
+            ...add
+          ], [
+            ...List<int>.generate(group.length, (i) => i),
+            ...List<int?>.filled(add.length, null)
+          ]));
+      return;
+    }
+    if (l.data['locked'] == true) return;
+    if (!await confirm(
+            'سترتبط القائمة بأسماء الصف $target. ستُنقل درجات الأسماء المتطابقة غير المكررة فقط. ستُحفظ نسخة من القائمة الأصلية في الأرشيف. هل تريد المتابعة؟') ||
+        !mounted) return;
+    await change(() {
+      final backup = jsonDecode(jsonEncode(l.data)) as RecordData;
+      backup
+        ..['id'] = _newColumnKey()
+        ..['status'] = 'archive';
+      inactive.add(backup);
+      final source = <String, RecordData?>{};
+      for (final row in l.rows) {
+        if (name(row).isNotEmpty)
+          source[name(row)] = source.containsKey(name(row)) ? null : row;
+      }
+      final counts = <String, int>{};
+      for (final row in group) {
+        counts.update(name(row), (v) => v + 1, ifAbsent: () => 1);
+      }
+      final next = [
+        for (final row in group)
+          <String, dynamic>{
+            ...row,
+            if (counts[name(row)] == 1 && source[name(row)]?['values'] != null)
+              'values': source[name(row)]!['values']
+          }
+      ];
+      while (next.length < math.max(1, l.rows.length)) {
+        next.add(<String, dynamic>{});
+      }
+      l.data
+        ..addAll({
+          'grade': '$target الابتدائي',
+          'students': next,
+          'teacher': teacherFor(target, l.title),
+          'advisor': advisorFor(target),
+          'pages': 'auto'
+        })
+        ..remove('detached')
+        ..remove('merges')
+        ..remove('continuationCells')
+        ..remove('heights');
+      (l.data['layout'] as Map?)
+        ?..remove('row')
+        ..remove('cells');
+      lists.remove(l);
+      lists.add(l);
+      grade = target;
+      selected = l.id;
+      generalOnly = l.isPrimary;
+      pageIndex = 0;
     });
   }
 
@@ -756,7 +925,28 @@ extension _NativeShell on _ApprovedStudioState {
   Future<void> printCenter() async {
     final group = studioListsForGrade(lists, grade);
     final chosen = {if (current != null) current!};
-    int? copies = current?.copies ?? 1;
+    final amounts = <StudioList, int>{};
+    var mode = 'color', selection = 'selected';
+    int? copies;
+    int amount(StudioList l) => amounts[l] ?? copies ?? l.copies;
+    void scopeChanged(String v) {
+      selection = v;
+      group
+        ..clear()
+        ..addAll(v == 'school' || v == 'custom'
+            ? lists
+            : studioListsForGrade(lists, grade));
+      if (v != 'custom') {
+        chosen.clear();
+        if (v == 'selected') {
+          if (current != null) chosen.add(current!);
+        } else {
+          chosen.addAll(group);
+        }
+      }
+    }
+
+    if (allGrade) scopeChanged('grade');
     final command = await studioDialog<String>(
         builder: (ctx) => StatefulBuilder(
             builder: (dialog, refresh) => _StudioDialog(
@@ -764,6 +954,38 @@ extension _NativeShell on _ApprovedStudioState {
                     content: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
+                          _options(
+                              'القوائم المطلوبة',
+                              {
+                                'selected': 'القائمة الحالية',
+                                'grade': 'جميع قوائم الصف',
+                                'custom': 'قوائم محددة',
+                                'school': 'جميع قوائم المدرسة'
+                              },
+                              selection,
+                              (v) => refresh(() => scopeChanged(v))),
+                          const SizedBox(height: 8),
+                          Row(children: [
+                            for (final (k, title) in [
+                              ('color', 'ملوّن'),
+                              ('economy', 'اقتصادي'),
+                              ('mono', 'أبيض وأسود')
+                            ])
+                              Expanded(
+                                  child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 2),
+                                      child: action(
+                                          title, () => refresh(() => mode = k),
+                                          active: mode == k)))
+                          ]),
+                          const SizedBox(height: 6),
+                          if (chosen.isNotEmpty)
+                            action(
+                                'تدقيق · ${ar(chosen.where((l) => issues(l).isNotEmpty).length)} قوائم تحتاج مراجعة',
+                                () => reviewLists(chosen),
+                                icon: Icons.checklist),
+                          const SizedBox(height: 6),
                           const Text('عدد النسخ لكل قائمة محددة',
                               style: TextStyle(fontWeight: FontWeight.bold)),
                           const SizedBox(height: 6),
@@ -792,7 +1014,10 @@ extension _NativeShell on _ApprovedStudioState {
                                                 studioMaxCopies)
                                             : n;
                                         if (result != null && dialog.mounted)
-                                          refresh(() => copies = result);
+                                          refresh(() {
+                                            copies = result;
+                                            amounts.clear();
+                                          });
                                       },
                                           key: ValueKey('batch-copies-$n'),
                                           active: n == 3
@@ -800,9 +1025,14 @@ extension _NativeShell on _ApprovedStudioState {
                                               : copies == n)))
                           ]),
                           const SizedBox(height: 6),
-                          action('حسب إعداد كل قائمة',
-                              () => refresh(() => copies = null),
-                              active: copies == null, icon: Icons.tune),
+                          action(
+                              'حسب إعداد كل قائمة',
+                              () => refresh(() {
+                                    copies = null;
+                                    amounts.clear();
+                                  }),
+                              active: copies == null,
+                              icon: Icons.tune),
                           const Divider(height: 18),
                           CheckboxListTile(
                               title: const Text('جميع القوائم'),
@@ -812,19 +1042,58 @@ extension _NativeShell on _ApprovedStudioState {
                                     chosen.clear();
                                     if (v == true) chosen.addAll(group);
                                   })),
-                          for (final l in group)
-                            CheckboxListTile(
-                                title: Text(l.title),
-                                subtitle:
-                                    Text('${ar(copies ?? l.copies)} نسخة'),
-                                value: chosen.contains(l),
-                                onChanged: (v) => refresh(() {
-                                      if (v == true) {
-                                        chosen.add(l);
-                                      } else {
-                                        chosen.remove(l);
-                                      }
-                                    }))
+                          for (final (index, l) in group.indexed)
+                            Row(key: ValueKey('print-${l.id}'), children: [
+                              Expanded(
+                                  child: CheckboxListTile(
+                                      dense: true,
+                                      contentPadding: EdgeInsets.zero,
+                                      controlAffinity:
+                                          ListTileControlAffinity.leading,
+                                      title: Text(['custom', 'school']
+                                              .contains(selection)
+                                          ? '${l.grade} · ${l.title}'
+                                          : l.title),
+                                      value: chosen.contains(l),
+                                      onChanged: (v) => refresh(() {
+                                            if (v == true) {
+                                              chosen.add(l);
+                                            } else {
+                                              chosen.remove(l);
+                                            }
+                                          }))),
+                              TextButton(
+                                  onPressed: () async {
+                                    final v = await askNumber(
+                                        l.title,
+                                        'عدد النسخ',
+                                        amount(l),
+                                        1,
+                                        studioMaxCopies);
+                                    if (v != null && dialog.mounted)
+                                      refresh(() => amounts[l] = v);
+                                  },
+                                  child: Text('${ar(amount(l))} نسخة')),
+                              for (final dir in [-1, 1])
+                                SizedBox(
+                                    width: 28,
+                                    child: IconButton(
+                                        padding: EdgeInsets.zero,
+                                        iconSize: 17,
+                                        tooltip: dir < 0
+                                            ? 'تقديم القائمة'
+                                            : 'تأخير القائمة',
+                                        icon: Icon(dir < 0
+                                            ? Icons.arrow_upward
+                                            : Icons.arrow_downward),
+                                        onPressed: index + dir < 0 ||
+                                                index + dir >= group.length
+                                            ? null
+                                            : () => refresh(() {
+                                                  group.insert(index + dir,
+                                                      group.removeAt(index));
+                                                })))
+                            ])
                         ]),
                     actions: [
                       Row(children: [
@@ -854,83 +1123,27 @@ extension _NativeShell on _ApprovedStudioState {
                       ])
                     ])));
     if (!mounted || command == null) return;
-    final targets = group.where(chosen.contains).toList();
+    final targets = [
+      for (final l in group)
+        if (chosen.contains(l)) forOutput(l, mode, amount(l))
+    ];
+    final title = targets.length == 1
+        ? targets.first.title
+        : targets.map((e) => e.grade).toSet().length == 1
+            ? 'قوائم الصف ${targets.first.grade}'
+            : 'قوائم المدرسة';
     if (targets.isEmpty) return;
     if (PaperDesignCatalog.all.isEmpty) await _catalog;
     if (!mounted) return;
     if (command == 'print') {
-      await printLists(targets, copies: copies);
+      await printLists(targets, title: title);
       return;
     }
-    final pages =
-        studioPrintPages(targets, size, orientation, margins, copies: copies);
+    final pages = studioPrintPages(targets, size, orientation, margins);
     if (command == 'download') {
-      await download(pages, 'قوائم الصف $grade');
+      await download(pages, title);
     } else {
       preview(pages);
     }
-  }
-
-  Widget editorPage() {
-    final l = current;
-    if (l == null)
-      return scrollPage([
-        label('اختر قائمة'),
-        cmd('تغيير القائمة', Icons.table_chart_outlined, () => pickList())
-      ]);
-    final pages = pagesFor(l);
-    final i = pageIndex.clamp(0, pages.length - 1);
-    final locked = l.data['locked'] == true;
-    return scrollPage([
-      Row(children: [
-        Expanded(child: label(l.title, size: 18)),
-        SizedBox(
-            width: 36,
-            child: IconButton(
-                tooltip: 'معاينة مكبّرة',
-                onPressed: () => preview(pages),
-                padding: EdgeInsets.zero,
-                icon: Icon(Icons.fullscreen, color: foreground))),
-        SizedBox(
-            width: 76,
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: cmd('طباعة', Icons.print_outlined, () => printLists([l]),
-                    color: _brand))),
-        _space,
-        SizedBox(
-            width: 81,
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: cmd('تحميل', Icons.download_outlined,
-                    () => download(pages, l.title),
-                    color: _orange))),
-      ]),
-      _gap,
-      pair(
-          cmd('تبديل القائمة', Icons.swap_horiz, () => pickList()),
-          cmd('تخصيص الورقة', Icons.tune,
-              locked ? null : () => openListEditor(l))),
-      const SizedBox(height: 6),
-      pair(
-          cmd('الأنماط', Icons.palette_outlined, () => switchTab(3)),
-          cmd('الطباعة والهوامش', Icons.settings_outlined,
-              () => updateView(() => showTools = !showTools),
-              active: showTools)),
-      _gap,
-      if (showTools) ...[printSettings(l), _gap],
-      if (locked)
-        box(Row(children: [
-          Expanded(child: label('القائمة مقفلة')),
-          cmd('فتح القفل', Icons.lock_open,
-              () => change(() => l.data['locked'] = false))
-        ])),
-      if (locked)
-        compactPaper(l, pages[i])
-      else
-        RepaintBoundary(child: workbench(l, pages, i)),
-      _gap,
-      cmd('مركز الطباعة', Icons.print_outlined, printCenter),
-    ]);
   }
 }

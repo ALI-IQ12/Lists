@@ -155,6 +155,8 @@ void main() {
 
     await tester.tap(find.text('المحرّر'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('تخصيص الورقة'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('تخصيص الورقة'));
     await tester.pumpAndSettle();
     expect(find.text('تحرير القائمة'), findsOneWidget);
@@ -199,8 +201,8 @@ void main() {
     await tester.pumpAndSettle();
     final editor = find.byKey(const PageStorageKey('page-2'));
     expect(editor, findsOneWidget);
-    final editorScroll = find.descendant(
-        of: editor, matching: find.byType(Scrollable)).first;
+    final editorScroll =
+        find.descendant(of: editor, matching: find.byType(Scrollable)).first;
     tester.state<ScrollableState>(editorScroll).position.jumpTo(0);
     await tester.pumpAndSettle();
     expect(find.text('العلوم'), findsOneWidget);
@@ -216,7 +218,7 @@ void main() {
     await tester.ensureVisible(count);
     await tester.enterText(count, '٣');
     await tester.pumpAndSettle();
-    final third = find.byKey(const ValueKey('approved-column-title-2'));
+    final third = find.byKey(const ValueKey('approved-column-title-5'));
     await tester.ensureVisible(third);
     await tester.enterText(third, 'النتيجة النهائية');
     await tester.tap(find.text('حفظ'));
@@ -225,8 +227,14 @@ void main() {
     final copy = (after['lists'] as List)
         .singleWhere((item) => item['title'] == 'تجربة الأعمدة');
     expect(copy['students'], hasLength(17));
-    expect((copy['customColumns'] as List).map((item) => item['label']),
-        ['ت', 'اسم التلميذ', 'النتيجة النهائية']);
+    expect((copy['customColumns'] as List).map((item) => item['label']), [
+      'ت',
+      'رقم القيد',
+      'اسم التلميذ',
+      'الدرجة',
+      'التقدير',
+      'النتيجة النهائية'
+    ]);
 
     const files = MethodChannel('exam_lists/files');
     final exports = <Map<Object?, Object?>>[];

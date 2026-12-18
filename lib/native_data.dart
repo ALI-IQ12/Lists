@@ -367,6 +367,15 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
     while (next.length < math.max(rows.length, 1)) {
       next.add(<String, dynamic>{});
     }
+    if (indices.length != old.length ||
+        indices.entries.any((e) => e.key != e.value)) {
+      remapSheet(item.data,
+          row: (r) => r < old.length
+              ? indices[r]
+              : r < next.length
+                  ? r
+                  : null);
+    }
     item.data['students'] = next;
     if (item.isPrimary && next.length > 1 && item.data['capacity'] == 1)
       item.data.remove('capacity');

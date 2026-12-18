@@ -162,7 +162,9 @@ extension _NativeGallery on _ApprovedStudioState {
                     color: active
                         ? (night ? const Color(0xff254b50) : _mint)
                         : null,
-                    tap: () => toggleDesign(design.id));
+                    tap: () => compare.isEmpty
+                        ? preview([designPage(l, design.id)])
+                        : toggleDesign(design.id));
               }))
     ]);
   }
@@ -175,6 +177,9 @@ extension _NativeGallery on _ApprovedStudioState {
 
   void setPaperDesign(StudioList item, String id) {
     item.data['paperStyle'] = id;
+    (item.data['layout'] as Map?)
+      ?..remove('top')
+      ..remove('bottom');
     for (final key in ['borderColor', 'rowColor', 'headingColor']) {
       item.appearance.remove(key);
     }

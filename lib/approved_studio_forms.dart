@@ -1,7 +1,8 @@
 part of 'approved_studio.dart';
 
 class _ColumnTitle {
-  _ColumnTitle(this.text, [this.settings = const {}]);
+  _ColumnTitle(this.text, [Map<String, dynamic>? fields])
+      : settings = fields ?? {};
   String text;
   final Map<String, dynamic> settings;
 }
@@ -250,76 +251,24 @@ extension ApprovedStudioForms on _ApprovedStudioState {
               ],
             ));
     if (!mounted || add != true) return;
-    await change(() => list.data['customColumns'] = [...columns]..insert(at, {
+    await change(() => list.replaceColumns([...columns]..insert(at, {
         'key': 'custom-${DateTime.now().microsecondsSinceEpoch}',
         'label': name,
         'width': 12,
-      }));
+      })));
   }
 
   Widget editableGrid(StudioList list, PaperPage page) {
     final columns = list.columns;
     if (widget.compactNavigation) {
-      final widths = [
-        for (final col in columns)
-          col['key'] == 'sequence'
-              ? 45.0
-              : col['key'] == 'name'
-                  ? 176.0
-                  : 105.0
-      ];
-      final width = widths.fold<double>(0, (a, b) => a + b);
-      final length = math.min(page.end, list.editableRowCount) - page.start;
-      Widget line(int? row) => Row(children: [
-            for (final (i, w) in widths.indexed)
-              SizedBox(
-                  width: w,
-                  height: 44,
-                  child: Material(
-                      color: row == null
-                          ? _brand
-                          : row.isEven
-                              ? Colors.white
-                              : _mint,
-                      child: InkWell(
-                          onTap: row == null || i == 0
-                              ? null
-                              : () => editCell(list, row, i),
-                          child: Container(
-                              alignment: Alignment.center,
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 4),
-                              decoration: BoxDecoration(
-                                  border: Border.all(color: _line, width: .4)),
-                              child: Text(
-                                  row == null
-                                      ? list.columnHeading(i)
-                                      : ar(list.cellValue(row, i)),
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      color: row == null ? Colors.white : _ink,
-                                      fontSize: 12,
-                                      fontWeight: row == null
-                                          ? FontWeight.bold
-                                          : null))))))
-          ]);
-      return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
-              width: width,
-              height: 44 + math.min(415.0, 44.0 * length),
-              child: Column(children: [
-                line(null),
-                Expanded(
-                    child: ListView.builder(
-                        key: PageStorageKey('grid-${list.id}-${page.index}'),
-                        primary: false,
-                        itemExtent: 44,
-                        itemCount: length,
-                        itemBuilder: (_, i) => line(page.start + i)))
-              ])));
+      return _EntryGrid(
+          key: ValueKey((list, page.index)),
+          list: list,
+          page: page,
+          formatting: picking || formatBrush != null,
+          onFormat: (point) => tapCell(list, page, point),
+          onHeading: (cell) => headingEditor(list, page, cell),
+          onValue: (r, c, v) => change(() => writeCell(list, r, c, v)));
     }
     return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -370,27 +319,29 @@ extension ApprovedStudioForms on _ApprovedStudioState {
               ],
             ));
     if (mounted && result == true)
-      await change(() {
-        final key = list.columns[col]['key'];
-        if (widget.compactNavigation &&
-            (key == 'name' || key == 'code') &&
-            list.data['detached'] != true &&
-            list.requestedPages == null) {
-          final group = registerFor(draft, lists, list.grade);
-          final updated = [
-            for (final person in group) <String, dynamic>{...person}
-          ];
-          while (updated.length <= row) {
-            updated.add({'name': '', 'code': ''});
-          }
-          updated[row][key] = value.trim();
-          applyRegister(draft, lists, list.grade, updated, [
-            for (int i = 0; i < updated.length; i++) i < group.length ? i : null
-          ]);
-        } else {
-          list.setCell(row, col, value);
-        }
-      });
+      await change(() => writeCell(list, row, col, value));
+  }
+
+  void writeCell(StudioList list, int row, int col, String value) {
+    final key = list.columns[col]['key'];
+    if (widget.compactNavigation &&
+        (key == 'name' || key == 'code') &&
+        list.data['detached'] != true &&
+        list.requestedPages == null) {
+      final group = registerFor(draft, lists, list.grade);
+      final updated = [
+        for (final person in group) <String, dynamic>{...person}
+      ];
+      while (updated.length <= row) {
+        updated.add({'name': '', 'code': ''});
+      }
+      updated[row][key] = value.trim();
+      applyRegister(draft, lists, list.grade, updated, [
+        for (int i = 0; i < updated.length; i++) i < group.length ? i : null
+      ]);
+    } else {
+      list.setCell(row, col, value);
+    }
   }
 
   Future<void> editList([StudioList? list]) async {
@@ -415,13 +366,20 @@ extension ApprovedStudioForms on _ApprovedStudioState {
     };
     var chosenGrade = list?.grade ?? grade;
     var total = list?.rows.length ?? 29;
-    const maxColumns = studioMaxColumns;
+    final modern = widget.compactNavigation;
+    final fixed = modern ? 3 : 0;
+    final maxColumns = studioMaxColumns - fixed;
+    var capacity = 29;
+    var theme = current?.style ?? '';
+    StudioList? base;
     final titles = [
       for (final title in [
         'ت',
+        if (modern) 'رقم القيد',
         'اسم التلميذ',
-        'رقم القيد',
+        if (!modern) 'رقم القيد',
         'الدرجة',
+        if (modern) 'التقدير',
         'الملاحظات'
       ])
         _ColumnTitle(title)
@@ -454,8 +412,8 @@ extension ApprovedStudioForms on _ApprovedStudioState {
       ];
     }
 
-    final primary = list?.isPrimary ?? false;
-    String? after;
+    var primary = list?.isPrimary ?? false;
+    String? after = modern ? 'end' : null;
     final flags = {
       for (final key in ['header', 'metadata', 'stats', 'sign'])
         key: list?.data[key] != false
@@ -501,7 +459,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                                       if (value != null)
                                         refresh(() {
                                           chosenGrade = value;
-                                          after = null;
+                                          after = modern ? 'end' : null;
                                         });
                                     },
                                   ),
@@ -534,6 +492,10 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                                       decoration: const InputDecoration(
                                           labelText: 'مكان القائمة'),
                                       items: [
+                                        if (modern)
+                                          const DropdownMenuItem(
+                                              value: 'end',
+                                              child: Text('في النهاية')),
                                         const DropdownMenuItem(
                                             value: '',
                                             child: Text('في بداية قوائم الصف')),
@@ -548,154 +510,223 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                                       onChanged: (value) => after = value,
                                     ),
                                     const SizedBox(height: 9),
-                                    KeyedSubtree(
-                                        key: ValueKey(columnsRevision),
-                                        child: TextFormField(
-                                          key: const ValueKey(
-                                              'approved-column-count'),
-                                          initialValue: ar(columnCount),
-                                          keyboardType: TextInputType.number,
-                                          decoration: const InputDecoration(
-                                              labelText: 'عدد الأعمدة',
-                                              helperText: 'يشمل عمود التسلسل'),
-                                          onChanged: (text) {
-                                            final entered =
-                                                int.tryParse(en(text.trim()));
-                                            if (entered == null ||
-                                                entered < 1 ||
-                                                entered > maxColumns) return;
-                                            refresh(() {
-                                              while (titles.length < entered) {
-                                                titles.add(_ColumnTitle(''));
-                                              }
-                                              columnCount = entered;
-                                            });
+                                    if (modern) ...[
+                                      pair(
+                                          _measure(
+                                              'صفوف الورقة',
+                                              '29',
+                                              (v) => capacity =
+                                                  int.tryParse(en(v)) ?? 0,
+                                              min: 1,
+                                              max: 200,
+                                              integer: true),
+                                          _options(
+                                              'الفئة',
+                                              {
+                                                '0': 'قائمة مادة',
+                                                '1': 'قائمة عامة'
+                                              },
+                                              primary ? '1' : '0',
+                                              (v) => refresh(
+                                                  () => primary = v == '1'))),
+                                      _gap,
+                                      _options(
+                                          'التصميم',
+                                          {
+                                            '': 'الأصلي',
+                                            for (final d
+                                                in PaperDesignCatalog.all)
+                                              d.id: d.name
                                           },
-                                          validator: (text) {
-                                            final entered = int.tryParse(
-                                                en(text?.trim() ?? ''));
-                                            return entered == null ||
-                                                    entered < 1 ||
-                                                    entered > maxColumns
-                                                ? 'أدخل عددًا من ١ إلى ${ar(maxColumns)}'
-                                                : null;
+                                          theme,
+                                          (v) => theme = v),
+                                      _gap,
+                                      _options(
+                                          'تخطيط الجدول',
+                                          {
+                                            '': 'أعمدة مخصّصة',
+                                            for (final l in lists)
+                                              l.id: '${l.grade} · ${l.title}'
                                           },
-                                        )),
-                                    const SizedBox(height: 8),
-                                    OutlinedButton.icon(
-                                      key: const ValueKey(
-                                          'create-column-settings'),
-                                      icon: const Icon(
-                                          Icons.view_column_outlined,
-                                          size: 18),
-                                      label: const Text(
-                                          'عرض الأعمدة وتجميع العناوين'),
-                                      onPressed: () async {
-                                        final columns = selectedColumns();
-                                        for (final (index, column)
-                                            in columns.indexed) {
-                                          if ((column['label'] as String)
-                                              .isEmpty)
-                                            column['label'] =
-                                                'عمود ${ar(index + 1)}';
-                                        }
-                                        final result = await Navigator.of(
-                                                dialog)
-                                            .push<List<Map<String, dynamic>>>(
-                                                MaterialPageRoute(
-                                                    builder: (_) =>
-                                                        _ColumnSetupScreen(
-                                                            list: StudioList({
-                                                          'id': 'new',
-                                                          'title':
-                                                              fields['title'],
-                                                          'grade': chosenGrade,
-                                                          'customColumns':
-                                                              columns,
-                                                          'students': <Map<
-                                                              String,
-                                                              dynamic>>[],
-                                                        }))));
-                                        if (result == null || !context.mounted)
-                                          return;
-                                        refresh(() {
-                                          titles
-                                            ..clear()
-                                            ..addAll(result.map((column) =>
-                                                _ColumnTitle(
-                                                    column['label'] as String,
-                                                    column)));
-                                          columnCount = titles.length;
-                                          columnsRevision++;
-                                        });
-                                      },
-                                    ),
-                                    const SizedBox(height: 10),
-                                    const Text('عناوين الأعمدة من اليمين',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w700)),
-                                    const SizedBox(height: 6),
-                                    for (var index = 0;
-                                        index < columnCount;
-                                        index++)
-                                      Padding(
-                                          key: ObjectKey(titles[index]),
-                                          padding:
-                                              const EdgeInsets.only(bottom: 7),
-                                          child: Row(children: [
-                                            Expanded(
-                                                child: TextFormField(
-                                              key: ValueKey(
-                                                  'approved-column-title-$index'),
-                                              initialValue: titles[index].text,
-                                              decoration: InputDecoration(
-                                                  labelText:
-                                                      'عنوان العمود ${ar(index + 1)}'),
-                                              onChanged: (value) =>
-                                                  titles[index].text = value,
-                                              validator: (value) =>
-                                                  value == null ||
-                                                          value.trim().isEmpty
-                                                      ? 'أدخل عنوان العمود'
-                                                      : null,
-                                            )),
-                                            if (index > 0) ...[
-                                              IconButton(
-                                                  tooltip: 'تقديم العمود',
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                  onPressed: index > 1
-                                                      ? () => refresh(() {
-                                                            final item =
-                                                                titles.removeAt(
-                                                                    index);
-                                                            titles.insert(
-                                                                index - 1,
-                                                                item);
-                                                          })
-                                                      : null,
-                                                  icon: const Icon(
-                                                      Icons.keyboard_arrow_up)),
-                                              IconButton(
-                                                  tooltip: 'تأخير العمود',
-                                                  visualDensity:
-                                                      VisualDensity.compact,
-                                                  onPressed: index + 1 <
-                                                          columnCount
-                                                      ? () => refresh(() {
-                                                            final item =
-                                                                titles.removeAt(
-                                                                    index);
-                                                            titles.insert(
-                                                                index + 1,
-                                                                item);
-                                                          })
-                                                      : null,
-                                                  icon: const Icon(Icons
-                                                      .keyboard_arrow_down)),
-                                            ],
-                                          ])),
-                                    const SizedBox(height: 6),
+                                          base?.id ?? '',
+                                          (v) => refresh(() => base = lists
+                                              .where((l) => l.id == v)
+                                              .firstOrNull)),
+                                      _gap,
+                                    ],
+                                    if (base == null) ...[
+                                      KeyedSubtree(
+                                          key: ValueKey(columnsRevision),
+                                          child: TextFormField(
+                                            key: const ValueKey(
+                                                'approved-column-count'),
+                                            initialValue:
+                                                ar(columnCount - fixed),
+                                            keyboardType: TextInputType.number,
+                                            decoration: modern
+                                                ? const InputDecoration(
+                                                    labelText:
+                                                        'الأعمدة بعد التسلسل والقيد والاسم')
+                                                : const InputDecoration(
+                                                    labelText: 'عدد الأعمدة',
+                                                    helperText:
+                                                        'يشمل عمود التسلسل'),
+                                            onChanged: (text) {
+                                              final entered =
+                                                  int.tryParse(en(text.trim()));
+                                              if (entered == null ||
+                                                  entered < 1 ||
+                                                  entered > maxColumns) return;
+                                              refresh(() {
+                                                while (titles.length <
+                                                    entered + fixed) {
+                                                  titles.add(_ColumnTitle(''));
+                                                }
+                                                columnCount = entered + fixed;
+                                              });
+                                            },
+                                            validator: (text) {
+                                              final entered = int.tryParse(
+                                                  en(text?.trim() ?? ''));
+                                              return entered == null ||
+                                                      entered < 1 ||
+                                                      entered > maxColumns
+                                                  ? 'أدخل عددًا من ١ إلى ${ar(maxColumns)}'
+                                                  : null;
+                                            },
+                                          )),
+                                      const SizedBox(height: 8),
+                                      OutlinedButton.icon(
+                                        key: const ValueKey(
+                                            'create-column-settings'),
+                                        icon: const Icon(
+                                            Icons.view_column_outlined,
+                                            size: 18),
+                                        label: const Text(
+                                            'عرض الأعمدة وتجميع العناوين'),
+                                        onPressed: () async {
+                                          final columns = selectedColumns();
+                                          for (final (index, column)
+                                              in columns.indexed) {
+                                            if ((column['label'] as String)
+                                                .isEmpty)
+                                              column['label'] =
+                                                  'عمود ${ar(index + 1)}';
+                                          }
+                                          final result = await Navigator.of(
+                                                  dialog)
+                                              .push<List<Map<String, dynamic>>>(
+                                                  MaterialPageRoute(
+                                                      builder: (_) =>
+                                                          _ColumnSetupScreen(
+                                                              list: StudioList({
+                                                            'id': 'new',
+                                                            'title':
+                                                                fields['title'],
+                                                            'grade':
+                                                                chosenGrade,
+                                                            'customColumns':
+                                                                columns,
+                                                            'students': <Map<
+                                                                String,
+                                                                dynamic>>[],
+                                                          }))));
+                                          if (result == null ||
+                                              !context.mounted) return;
+                                          refresh(() {
+                                            titles
+                                              ..clear()
+                                              ..addAll(result.map((column) =>
+                                                  _ColumnTitle(
+                                                      column['label'] as String,
+                                                      column)));
+                                            columnCount = titles.length;
+                                            columnsRevision++;
+                                          });
+                                        },
+                                      ),
+                                      const SizedBox(height: 10),
+                                      const Text('عناوين الأعمدة من اليمين',
+                                          style: TextStyle(
+                                              fontWeight: FontWeight.w700)),
+                                      const SizedBox(height: 6),
+                                      for (var index = fixed;
+                                          index < columnCount;
+                                          index++)
+                                        Padding(
+                                            key: ObjectKey(titles[index]),
+                                            padding: const EdgeInsets.only(
+                                                bottom: 7),
+                                            child: Row(children: [
+                                              Expanded(
+                                                  child: TextFormField(
+                                                key: ValueKey(
+                                                    'approved-column-title-$index'),
+                                                initialValue:
+                                                    titles[index].text,
+                                                decoration: InputDecoration(
+                                                    labelText:
+                                                        'عنوان العمود ${ar(index + 1 - fixed)}'),
+                                                onChanged: (value) =>
+                                                    titles[index].text = value,
+                                                validator: (value) =>
+                                                    value == null ||
+                                                            value.trim().isEmpty
+                                                        ? 'أدخل عنوان العمود'
+                                                        : null,
+                                              )),
+                                              if (modern) ...[
+                                                const SizedBox(width: 6),
+                                                SizedBox(
+                                                    width: 80,
+                                                    child: _measure(
+                                                        'العرض النسبي',
+                                                        '${titles[index].settings['width'] ?? 14}',
+                                                        (v) => titles[index]
+                                                                    .settings[
+                                                                'width'] =
+                                                            _decimal(v) ?? 14,
+                                                        max: 1000))
+                                              ],
+                                              if (index > 0) ...[
+                                                IconButton(
+                                                    tooltip: 'تقديم العمود',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    onPressed: index > fixed &&
+                                                            index > 1
+                                                        ? () => refresh(() {
+                                                              final item = titles
+                                                                  .removeAt(
+                                                                      index);
+                                                              titles.insert(
+                                                                  index - 1,
+                                                                  item);
+                                                            })
+                                                        : null,
+                                                    icon: const Icon(Icons
+                                                        .keyboard_arrow_up)),
+                                                IconButton(
+                                                    tooltip: 'تأخير العمود',
+                                                    visualDensity:
+                                                        VisualDensity.compact,
+                                                    onPressed:
+                                                        index + 1 < columnCount
+                                                            ? () => refresh(() {
+                                                                  final item = titles
+                                                                      .removeAt(
+                                                                          index);
+                                                                  titles.insert(
+                                                                      index + 1,
+                                                                      item);
+                                                                })
+                                                            : null,
+                                                    icon: const Icon(Icons
+                                                        .keyboard_arrow_down)),
+                                              ],
+                                            ])),
+                                      const SizedBox(height: 6),
+                                    ]
                                   ],
                                   for (final (key, label) in [
                                     ('section', 'الشعبة (اختيارية)'),
@@ -740,7 +771,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
                                 ],
                               )))),
                   actions: [
-                    if (list != null)
+                    if (list != null && !widget.compactNavigation)
                       TextButton(
                         onPressed: () {
                           Navigator.pop(dialog);
@@ -765,7 +796,18 @@ extension ApprovedStudioForms on _ApprovedStudioState {
       final target = list ??
           StudioList({
             'id': 'native-${DateTime.now().microsecondsSinceEpoch}',
-            'customColumns': selectedColumns(),
+            'customColumns': base == null
+                ? selectedColumns()
+                : jsonDecode(jsonEncode(base!.columns)),
+            if (base != null) ...{
+              'source': jsonDecode(jsonEncode(base!.data['source'])),
+              'sourceTitle': base!.text('sourceTitle')
+            },
+            if (modern) ...{
+              'capacity': capacity,
+              'paperStyle': theme,
+              'general': primary
+            },
             'students': <Map<String, dynamic>>[],
             'pages': 'auto',
             'density': 'standard',
@@ -792,9 +834,11 @@ extension ApprovedStudioForms on _ApprovedStudioState {
             target.rows[i].addAll(p);
           }
         }
-        final index = after?.isNotEmpty == true
-            ? lists.indexWhere((item) => item.id == after) + 1
-            : lists.indexWhere((item) => item.grade == chosenGrade);
+        final index = after == 'end'
+            ? lists.lastIndexWhere((l) => l.grade == chosenGrade) + 1
+            : after?.isNotEmpty == true
+                ? lists.indexWhere((item) => item.id == after) + 1
+                : lists.indexWhere((item) => item.grade == chosenGrade);
         lists.insert(index < 0 ? lists.length : index, target);
       }
       allGrade = false;
@@ -803,6 +847,7 @@ extension ApprovedStudioForms on _ApprovedStudioState {
       selected = target.id;
       pageIndex = 0;
     });
+    if (creating && modern && mounted) await switchTab(2);
   }
 
   Map<String, dynamic> teacherSettings(String grade) =>

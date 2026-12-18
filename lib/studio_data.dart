@@ -153,6 +153,11 @@ const studioMaxColumns = 40;
 const studioMaxCopies = 50;
 
 const studioAppearanceKeys = {
+  'st0',
+  'st1',
+  'st2',
+  'st3',
+  'st4',
   'pad',
   'logoSize',
   'headerFont',
@@ -294,6 +299,29 @@ class StudioList {
   }
 
   void replaceColumns(List<Map<String, dynamic>> updated) {
+    final before = columns;
+    final newIndex = {for (final (i, f) in updated.indexed) f['key']: i};
+    if (before.length != updated.length ||
+        before.indexed.any((e) => newIndex[e.$2['key']] != e.$1)) {
+      // Only keep ranges whose columns still occur together in order.
+      final overlays = data['headerMerges'] as List?;
+      if (overlays != null) {
+        overlays.removeWhere((m) {
+          final x = m['x'] as int, w = m['span'] as int;
+          if (x < 0 || w < 1 || x + w > before.length) return true;
+          final left = newIndex[before[x]['key']];
+          if (left == null) return true;
+          for (int i = 1; i < w; i++) {
+            if (newIndex[before[x + i]['key']] != left + i) return true;
+          }
+          m['x'] = left;
+          return false;
+        });
+      }
+      remapSheet(data,
+          col: (i) =>
+              i < 0 || i >= before.length ? null : newIndex[before[i]['key']]);
+    }
     final kept = updated.map((column) => column['key']).toSet();
     final removed = columns
         .map((column) => column['key'])
@@ -329,6 +357,13 @@ class StudioList {
   }
 
   void _shiftContinuationRows(int at, int delta) {
+    final old = rows.length - delta;
+    if (old > 0)
+      remapSheet(data, row: (r) {
+        final local = r % old;
+        if (delta < 0 && local >= at && local < at - delta) return null;
+        return (r ~/ old) * rows.length + local + (local >= at ? delta : 0);
+      });
     if (_continuations.isEmpty) return;
     final shifted = <String, dynamic>{};
     for (final entry in _continuations.entries) {
@@ -364,7 +399,9 @@ class StudioList {
     if (total < minimumRows || total > studioMaxRows) return false;
     if (total > rows.length)
       return insertRows(rows.length, total - rows.length);
+    final delta = total - rows.length;
     rows.removeRange(total, rows.length);
+    if (delta < 0) _shiftContinuationRows(total, delta);
     return true;
   }
 
@@ -417,6 +454,55 @@ class StudioList {
         sourceIndex == null ||
         field['customHeading'] == true) return label;
     return englishHeading(label, sourceIndex);
+  }
+
+  // Store an overlay instead of removing the source headings. Unmerging
+  // restores both the original text and any existing nested headings.
+  Map? mergedTitle(Cell c) => (data['headerMerges'] as List? ?? [])
+      .cast<Map>()
+      .where((m) =>
+          m['x'] == c.x &&
+          m['y'] == c.y &&
+          m['span'] == c.span &&
+          m['rs'] == c.rs)
+      .firstOrNull;
+
+  List<Cell> titleRange(Cell a, Cell b) {
+    final x = math.min(a.x, b.x), y = math.min(a.y, b.y);
+    final end = math.max(a.x + a.span, b.x + b.span);
+    final bottom = math.max(a.y + a.rs, b.y + b.rs);
+    final parts = template.cells
+        .where((c) =>
+            c.x >= x && c.y >= y && c.x + c.span <= end && c.y + c.rs <= bottom)
+        .toList();
+    if (parts.length < 2 ||
+        parts.any((c) => mergedTitle(c) != null) ||
+        parts.fold<int>(0, (n, c) => n + c.span * c.rs) !=
+            (end - x) * (bottom - y)) return [];
+    return parts;
+  }
+
+  bool mergeTitles(Cell a, Cell b, String name) {
+    if (name.trim().isEmpty || titleRange(a, b).isEmpty) return false;
+    final x = math.min(a.x, b.x), y = math.min(a.y, b.y);
+    data['headerMerges'] = [
+      ...?data['headerMerges'] as List?,
+      <String, dynamic>{
+        'x': x,
+        'y': y,
+        'span': math.max(a.x + a.span, b.x + b.span) - x,
+        'rs': math.max(a.y + a.rs, b.y + b.rs) - y,
+        'label': name.trim(),
+        'customHeading': true,
+        'dir': ''
+      }
+    ];
+    return true;
+  }
+
+  void separateTitle(Cell c) {
+    final old = mergedTitle(c);
+    if (old != null) (data['headerMerges'] as List).remove(old);
   }
 
   Template get template {
@@ -524,6 +610,28 @@ class StudioList {
               : cell.$1['dir'] ?? '',
         });
       }
+    }
+    for (final m in (data['headerMerges'] as List? ?? []).whereType<Map>()) {
+      final x = m['x'] as int, y = m['y'] as int;
+      final w = m['span'] as int, h = m['rs'] as int;
+      final parts = cells
+          .where((c) =>
+              c['x'] >= x &&
+              c['y'] >= y &&
+              c['x'] + c['span'] <= x + w &&
+              c['y'] + c['rs'] <= y + h)
+          .toSet();
+      if (parts.length < 2 ||
+          parts.fold<int>(
+                  0, (n, c) => n + (c['span'] as int) * (c['rs'] as int)) !=
+              w * h) continue;
+      cells.removeWhere(parts.contains);
+      cells.add(Map<String, dynamic>.of(m.cast<String, dynamic>()));
+    }
+    if (data['headerMerges'] != null) {
+      cells.sort((a, b) => a['y'] == b['y']
+          ? (a['x'] as int).compareTo(b['x'])
+          : (a['y'] as int).compareTo(b['y']));
     }
     return Template({
       'g': grade,
@@ -685,4 +793,62 @@ List<PaperPage> studioPrintPages(Iterable<StudioList> lists, String size,
 
 Iterable<PaperPage> _repeatSheets(List<PaperPage> pages, int copies) sync* {
   for (var index = 0; index < copies; index++) yield* pages;
+}
+
+/// Remap sparse, index-based decorations after structural edits. A block whose
+/// members cease to be adjacent is unmerged, without removing its contents.
+void remapSheet(Map data, {int? Function(int)? row, int? Function(int)? col}) {
+  final style = data['layout'] as Map?;
+  void move(Map? parent, String key, String? Function(String) remap) {
+    if (parent?[key] is! Map) return;
+    final out = <String, dynamic>{};
+    (parent![key] as Map).forEach((k, v) {
+      final to = remap('$k');
+      if (to != null) out[to] = v;
+    });
+    parent[key] = out;
+  }
+
+  String? mapped(String value, int? Function(int)? fn) {
+    final i = int.tryParse(value);
+    if (fn == null || i == null) return value;
+    return fn(i)?.toString();
+  }
+
+  if (row != null) {
+    move(style, 'row', (k) => mapped(k, row));
+    move(data, 'heights', (k) => mapped(k, row));
+  }
+  if (col != null) {
+    move(style, 'col', (k) => mapped(k, col));
+    move(style, 'headers', (k) {
+      final parts = k.split('_');
+      final x = mapped(parts.last, col);
+      return x == null ? null : '${parts.first}_$x';
+    });
+  }
+  move(style, 'cells', (k) {
+    final parts = k.split('_');
+    if (parts.length != 2) return k;
+    final y = mapped(parts.first, row), x = mapped(parts.last, col);
+    return x == null || y == null ? null : '${y}_$x';
+  });
+  if (data['merges'] is! List) return;
+  bool contiguous(int start, int size, int? Function(int)? fn) {
+    if (fn == null) return true;
+    final x = fn(start);
+    return x != null &&
+        List.generate(size, (i) => fn(start + i) == x + i).every((ok) => ok);
+  }
+
+  data['merges'] = [
+    for (final m in data['merges'])
+      if (contiguous(m['r'], m['rs'], row) &&
+          contiguous(m['x'], m['span'], col))
+        <String, dynamic>{
+          ...m as Map,
+          'r': row?.call(m['r']) ?? m['r'],
+          'x': col?.call(m['x']) ?? m['x']
+        }
+  ];
 }

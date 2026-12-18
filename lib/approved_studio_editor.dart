@@ -30,11 +30,12 @@ class _EditorCard extends StatelessWidget {
 }
 
 extension _OpenListEditor on _ApprovedStudioState {
-  Future<void> openListEditor(StudioList list) async {
+  Future<void> openListEditor(StudioList list, {int initial = 0}) async {
     final edited = await Navigator.of(context)
         .push<Map<String, dynamic>>(MaterialPageRoute(
             builder: (_) => _ListEditorScreen(
                   source: list,
+                  initial: initial,
                   size: size,
                   orientation: orientation,
                   margins: margins,
@@ -62,12 +63,14 @@ extension _OpenListEditor on _ApprovedStudioState {
 class _ListEditorScreen extends StatefulWidget {
   const _ListEditorScreen(
       {required this.source,
+      this.initial = 0,
       required this.size,
       required this.orientation,
       required this.margins,
       required this.logo,
       this.stamp});
   final StudioList source;
+  final int initial;
   final String size, orientation;
   final PaperMargins margins;
   final ui.Image logo;
@@ -437,7 +440,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
     final horizontal = (double.tryParse(stored.first) ?? 0).clamp(-.45, .45);
     final vertical = (double.tryParse(stored.last) ?? 0).clamp(-.45, .45);
     return ExpansionTile(
-        key:const PageStorageKey('paper-positions'),
+        key: const PageStorageKey('paper-positions'),
         title: const Text('مواضع عناصر الورقة'),
         tilePadding: EdgeInsets.zero,
         children: [
@@ -596,6 +599,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
         child: Theme(
             data: _approvedTheme,
             child: DefaultTabController(
+                initialIndex: widget.initial,
                 length: 4,
                 child: Scaffold(
                   appBar: AppBar(

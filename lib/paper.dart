@@ -4,6 +4,35 @@ import 'package:flutter/material.dart';
 import 'model.dart';
 import 'paper_designs.dart';
 
+Paint _imageInk(PaperPage page) {
+  final paint = Paint()..filterQuality = FilterQuality.high;
+  if (page.formatting?['inkMode'] == 'mono') {
+    paint.colorFilter = const ColorFilter.matrix([
+      .299,
+      .587,
+      .114,
+      0,
+      0,
+      .299,
+      .587,
+      .114,
+      0,
+      0,
+      .299,
+      .587,
+      .114,
+      0,
+      0,
+      0,
+      0,
+      0,
+      1,
+      0
+    ]);
+  }
+  return paint;
+}
+
 const mm = 96 / 25.4;
 const paperFontFamily = 'StudioArabic';
 String _pageFont(Map<String, String> values) =>
@@ -15,6 +44,40 @@ Color? _paperColor(Map<String, String> values, String key) {
   return Color(0xff000000 | int.parse(hex, radix: 16));
 }
 
+Color? sheetInk(dynamic value) {
+  if (value is! String) return null;
+  return _paperColor({'ink': value}, 'ink');
+}
+
+PaperDesign? ornament(PaperPage page, PaperDesign? design, String side) {
+  final style = page.formatting?['layout'];
+  if (design?.id != page.formatting?['paperStyle'] || style?[side] is! int)
+    return design;
+  return PaperDesignCatalog.find(
+          'style-${((style[side] as int) + 1).toString().padLeft(2, '0')}') ??
+      design;
+}
+
+/// Keep the compact heading geometry. All renderers share this contrast rule.
+Color darkHeading(PaperPage page, PaperDesign? design) {
+  final chosen = _paperColor(page.v, 'headingColor') ??
+      design?.headers[1].fill ??
+      const Color(0xff143940);
+  if (chosen.a == 0) return const Color(0xff143940);
+  final opaque = chosen.withValues(alpha: 1);
+  if (opaque.computeLuminance() <= .17) return opaque;
+  return Color.lerp(opaque, const Color(0xff102f35), .74)!;
+}
+
+String? sheetFont(dynamic font) => switch (font) {
+      'Cairo' => 'Cairo',
+      'Noto' => paperFontFamily,
+      'serif' => 'serif',
+      'Roboto' => 'Roboto',
+      _ => null
+    };
+Map headerFormat(PaperPage p, Cell c) =>
+    p.formatting?['layout']?['headers']?['${c.y}_${c.x}'] as Map? ?? const {};
 Size physicalPaperSize(Map<String, String> v) {
   final a3 = v['size'] == 'A3', land = v['orientation'] == 'landscape';
   final w = a3 ? 297 : 210, h = a3 ? 420 : 297;
@@ -90,7 +153,7 @@ class PaperLayout {
   final Size size;
   late final List<double> xs, ys;
   late final List<double> rowEdges;
-  final merges=<(int,int),({int r,int c,int width,int height})>{};
+  final merges = <(int, int), ({int r, int c, int width, int height})>{};
   late final double bodyTop, rowHeight, footerTop, pad, metadataTop;
   late final Map<String, Rect> elements;
   PaperLayout(this.page) : size = paperSize(page.v) {
@@ -145,10 +208,10 @@ class PaperLayout {
           width: logo,
           height: logo)
     };
-    const groups = [
+    final groups = [
       ['director', 'schoolLabel', 'school'],
       ['exam', 'year', 'round'],
-      ['grade', 'subject', 'date', 'section']
+      ['grade', 'subject', if (page.hasSection) 'section', 'date']
     ];
     // The metadata keeps one RTL start line. Shortening this column moves
     // its right edge left by about 4 mm on a portrait A4 sheet.
@@ -178,17 +241,27 @@ class PaperLayout {
         (footerTop - 8 - bodyTop) *
             rowScale /
             math.max(1, page.rowsOnSheet ?? page.end - page.start));
-    final sizes=page.formatting?['heights'] as Map? ?? {};
-    final weightsY=[for(var r=page.start;r<page.end;r++)(sizes['$r'] as num? ?? 1).toDouble().clamp(.2,10.0)];
-    final scaleY=weightsY.length/math.max(.001,weightsY.fold<double>(0,(a,b)=>a+b));
-    rowEdges=[bodyTop];
-    for(final w in weightsY){rowEdges.add(rowEdges.last+rowHeight*w*scaleY);}
-    for(final m in (page.formatting?['merges'] as List? ?? const [])){
-      final r=m['r'] as int,c=m['x'] as int;
-      if(r<page.start || r>=page.end || c<1 || c>=page.t.cols)continue;
-      final width=(m['span'] as int).clamp(1,page.t.cols-c),height=(m['rs'] as int).clamp(1,page.end-r);
-      for(int y=r;y<r+height;y++){
-        for(int x=c;x<c+width;x++){merges[(y,x)]=(r:r,c:c,width:width,height:height);}
+    final sizes = page.formatting?['heights'] as Map? ?? {};
+    final weightsY = [
+      for (var r = page.start; r < page.end; r++)
+        (sizes['$r'] as num? ?? 1).toDouble().clamp(.2, 10.0)
+    ];
+    final scaleY = weightsY.length /
+        math.max(.001, weightsY.fold<double>(0, (a, b) => a + b));
+    rowEdges = [bodyTop];
+    for (final w in weightsY) {
+      rowEdges.add(rowEdges.last + rowHeight * w * scaleY);
+    }
+    for (final m in (page.formatting?['merges'] as List? ?? const [])) {
+      final r = m['r'] as int, c = m['x'] as int;
+      if (r < page.start || r >= page.end || c < 1 || c >= page.t.cols)
+        continue;
+      final width = (m['span'] as int).clamp(1, page.t.cols - c),
+          height = (m['rs'] as int).clamp(1, page.end - r);
+      for (int y = r; y < r + height; y++) {
+        for (int x = c; x < c + width; x++) {
+          merges[(y, x)] = (r: r, c: c, width: width, height: height);
+        }
       }
     }
     final sw = (size.width - 2 * pad) / page.statistics.length;
@@ -219,18 +292,20 @@ class PaperLayout {
 
   Rect headerRect(Cell c) =>
       Rect.fromLTRB(xs[c.x + c.span], ys[c.y], xs[c.x], ys[c.y + c.rs]);
-  Rect rowRect(int r,int c){
-    final merged=merges[(r,c)];
-    final x=merged?.c??c,y=(merged?.r??r)-page.start;
-    return Rect.fromLTRB(xs[x+(merged?.width??1)],rowEdges[y],xs[x],rowEdges[y+(merged?.height??1)]);
+  Rect rowRect(int r, int c) {
+    final merged = merges[(r, c)];
+    final x = merged?.c ?? c, y = (merged?.r ?? r) - page.start;
+    return Rect.fromLTRB(xs[x + (merged?.width ?? 1)], rowEdges[y], xs[x],
+        rowEdges[y + (merged?.height ?? 1)]);
   }
-  (int,int)? hit(Offset p){
-    if(p.dy<bodyTop || p.dy>=rowEdges.last)return null;
-    final r=page.start+rowEdges.indexWhere((edge)=>edge>p.dy)-1;
-    for(int c=1;c<page.t.cols;c++){
-      if (p.dx>=xs[c+1] && p.dx<=xs[c]){
-        final block=merges[(r,c)];
-        return block==null?(r,c):(block.r,block.c);
+
+  (int, int)? hit(Offset p) {
+    if (p.dy < bodyTop || p.dy >= rowEdges.last) return null;
+    final r = page.start + rowEdges.indexWhere((edge) => edge > p.dy) - 1;
+    for (int c = 1; c < page.t.cols; c++) {
+      if (p.dx >= xs[c + 1] && p.dx <= xs[c]) {
+        final block = merges[(r, c)];
+        return block == null ? (r, c) : (block.r, block.c);
       }
     }
     return null;
@@ -287,6 +362,8 @@ class PaperPainter extends CustomPainter {
       bool vertical = false,
       bool reverse = false,
       bool english = false,
+      String? family,
+      bool rawDigits = false,
       Color color = const Color(0xff111111)}) {
     if (s.isEmpty || box.width < 2 || box.height < 2) return;
     final width = vertical ? box.height : box.width,
@@ -295,9 +372,9 @@ class PaperPainter extends CustomPainter {
     final available = math.max(1.0, width - 3);
     TextPainter make() => TextPainter(
         text: TextSpan(
-            text: english ? s : ar(s),
+            text: english || rawDigits ? s : ar(s),
             style: TextStyle(
-                fontFamily: _pageFont(page.v),
+                fontFamily: family ?? _pageFont(page.v),
                 fontFamilyFallback: const ['Roboto'],
                 color: color,
                 fontSize: f,
@@ -371,13 +448,10 @@ class PaperPainter extends CustomPainter {
     fill(canvas, Offset.zero & s,
         _paperColor(v, 'backgroundColor') ?? design?.paper ?? Colors.white);
     if (v['show-ornaments'] != 'off') {
-      final style=page.formatting?['layout'];
-      PaperDesign? section(String side){
-        if(design?.id!=page.formatting?['paperStyle'] || style?[side] is! int)return design;
-        return PaperDesignCatalog.find('style-${((style[side] as int)+1).toString().padLeft(2,'0')}')??design;
-      }
-      section('top')?.paintUpper(canvas,s,layout.metadataTop-2);
-      section('bottom')?.paintLower(canvas,s,s.height-layout.footerTop+8);
+      ornament(page, design, 'top')
+          ?.paintUpper(canvas, s, layout.metadataTop - 2);
+      ornament(page, design, 'bottom')
+          ?.paintLower(canvas, s, s.height - layout.footerTop + 8);
     }
     if (frame.a > 0 && v['show-frame'] != 'off') {
       canvas.drawRect(
@@ -413,6 +487,7 @@ class PaperPainter extends CustomPainter {
       if (boxes.containsKey(key))
         text(canvas, value, layout.elementRect(key),
             font: font ?? hf,
+            family: sheetFont(page.formatting?["layout"]?["titleFamily"]),
             bold: true,
             align: align,
             color: customInk ?? color ?? foreground);
@@ -454,7 +529,7 @@ class PaperPainter extends CustomPainter {
             logo,
             Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
             logoRect,
-            Paint()..filterQuality = FilterQuality.high);
+            _imageInk(page));
     }
     if (showMetadata) {
       final adminInk = metaColors?[0].ink;
@@ -499,37 +574,40 @@ class PaperPainter extends CustomPainter {
         List.generate(page.t.cols, (index) => paperColumnRole(page.t, index));
     for (final cell in page.t.cells) {
       final rect = layout.headerRect(cell);
-      final gradeGroup = cell.span > 1 &&
-          (cell.label.contains('درجة') || cell.label.contains('المجموع'));
-      final tone =
-          design?.header(gradeGroup: gradeGroup, column: roles[cell.x]);
-      fill(
-          canvas,
-          rect,
-          _paperColor(v, 'headingColor') ??
-              tone?.fill ??
-              (active('colorHead') ? shade(strength) : Colors.white));
+      final format = headerFormat(page, cell);
+      fill(canvas, rect, darkHeading(page, design));
       ruleRect(rect, border);
       text(canvas, cell.heading, rect.deflate(1),
           english: cell.translated,
-          font: tf,
-          bold: true,
-          vertical: cell.dir.isNotEmpty,
+          font: (format['size'] as num?)?.toDouble() ?? tf,
+          family: sheetFont(
+              format['font'] ?? page.formatting?['layout']?['headingFamily']),
+          bold: format['bold'] != false,
+          vertical:
+              format['dir'] == null ? cell.dir.isNotEmpty : format['dir'] == 1,
           reverse: cell.dir == 'tbRl',
-          color: customInk ?? tone?.ink ?? foreground);
+          color: Colors.white,
+          align: switch (format['align']) {
+            'right' => TextAlign.right,
+            'left' => TextAlign.left,
+            _ => TextAlign.center
+          });
     }
     final customRow = _paperColor(v, 'rowColor');
-    Color? cellColor(dynamic value){
-      if(value is! String || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(value))return null;
-      return Color(0xff000000 | int.parse(value.substring(1),radix:16));
+    Color? cellColor(dynamic value) {
+      if (value is! String || !RegExp(r'^#[a-fA-F0-9]{6}$').hasMatch(value))
+        return null;
+      return Color(0xff000000 | int.parse(value.substring(1), radix: 16));
     }
+
     for (int i = page.start; i < page.end; i++) {
       final rowOnSheet = i - page.start;
       for (int j = 0; j < page.t.cols; j++) {
-        final merged=layout.merges[(i,j)];
-        if(merged!=null && (i!=merged.r || j!=merged.c))continue;
-        final format=page.cellStyle(i,j);
-        final bg=cellColor(format['bg'])??(rowOnSheet.isOdd?customRow:null);
+        final merged = layout.merges[(i, j)];
+        if (merged != null && (i != merged.r || j != merged.c)) continue;
+        final format = page.cellStyle(i, j);
+        final bg =
+            cellColor(format['bg']) ?? (rowOnSheet.isOdd ? customRow : null);
         final rect = layout.rowRect(i, j);
         final role = roles[j];
         final tone = design?.row(rowOnSheet, role);
@@ -552,7 +630,7 @@ class PaperPainter extends CustomPainter {
             ruleLine(rect.topLeft, rect.bottomLeft, border);
             if (j == 0) ruleLine(rect.topRight, rect.bottomRight, border);
           }
-          if (j == 0 && design.indexFill.a > 0) {
+          if (j == 0 && design.indexFill.a > 0 && bg == null) {
             final side =
                 math.min(rect.height * .77, math.min(rect.width * .8, 23.0));
             final badge =
@@ -570,19 +648,26 @@ class PaperPainter extends CustomPainter {
             fill(canvas, rect, shade(strength * .48));
           ruleRect(rect, border);
         }
-        final valueInk = cellColor(format['fg']) ?? customInk ??
+        final valueInk = cellColor(format['fg']) ??
+            customInk ??
             (j == 0 && design != null
                 ? visible(design.indexInk, tone?.ink ?? foreground)
                 : tone?.ink ?? foreground);
-        text(canvas, page.value(i, j), rect.deflate(1),
-            font:(format['size'] as num?)?.toDouble()??cf,
-            bold:(format['bold'] as bool?)??v['bodyBold']=='on',
-            vertical:format['dir']==1,
+        final registration =
+            page.formatting != null && page.t.nameCol == 2 && j == 1;
+        text(canvas, registration ? en(page.value(i, j)) : page.value(i, j),
+            rect.deflate(1),
+            rawDigits: registration,
+            family: sheetFont(
+                format['font'] ?? page.formatting?['layout']?['bodyFamily']),
+            font: (format['size'] as num?)?.toDouble() ?? cf,
+            bold: (format['bold'] as bool?) ?? v['bodyBold'] == 'on',
+            vertical: format['dir'] == 1,
             align: j == 0
                 ? TextAlign.center
-                : switch (format['align']??v['bodyAlign']) {
+                : switch (format['align'] ?? v['bodyAlign']) {
                     'right' => TextAlign.right,
-                    'left'||'end' => TextAlign.left,
+                    'left' || 'end' => TextAlign.left,
                     _ => TextAlign.center
                   },
             color: valueInk);
@@ -649,8 +734,10 @@ class PaperPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant PaperPainter oldDelegate) =>
-      !identical(oldDelegate.page, page) || oldDelegate.logo != logo ||
-      oldDelegate.stamp != stamp || oldDelegate.selectedElement != selectedElement;
+      !identical(oldDelegate.page, page) ||
+      oldDelegate.logo != logo ||
+      oldDelegate.stamp != stamp ||
+      oldDelegate.selectedElement != selectedElement;
 }
 
 List<PaperPage> fittedPages(
@@ -672,14 +759,20 @@ class FullPaperPreview extends StatefulWidget {
   final int initialPage;
   final VoidCallback? onEdit, onPrint;
   const FullPaperPreview(
-      {super.key, required this.pages, required this.logo, this.stamp, this.initialPage=0, this.onEdit, this.onPrint});
+      {super.key,
+      required this.pages,
+      required this.logo,
+      this.stamp,
+      this.initialPage = 0,
+      this.onEdit,
+      this.onPrint});
   @override
   State<FullPaperPreview> createState() => _FullPaperPreviewState();
 }
 
 class _FullPaperPreviewState extends State<FullPaperPreview> {
   late int index = widget.initialPage;
-  late final controller = PageController(initialPage:index);
+  late final controller = PageController(initialPage: index);
   @override
   void dispose() {
     controller.dispose();
@@ -688,12 +781,24 @@ class _FullPaperPreviewState extends State<FullPaperPreview> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-      appBar: AppBar(
-          actions: [
-            if (widget.onEdit != null) IconButton(tooltip:'تحرير',icon:const Icon(Icons.edit_outlined),onPressed:(){Navigator.pop(context);widget.onEdit!();}),
-            if (widget.onPrint != null) IconButton(tooltip:'طباعة',icon:const Icon(Icons.print_outlined),onPressed:(){Navigator.pop(context);widget.onPrint!();}),
-          ],
-          title: Text('معاينة ${ar(index + 1)} / ${ar(widget.pages.length)}')),
+      appBar: AppBar(actions: [
+        if (widget.onEdit != null)
+          IconButton(
+              tooltip: 'تحرير',
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: () {
+                Navigator.pop(context);
+                widget.onEdit!();
+              }),
+        if (widget.onPrint != null)
+          IconButton(
+              tooltip: 'طباعة',
+              icon: const Icon(Icons.print_outlined),
+              onPressed: () {
+                Navigator.pop(context);
+                widget.onPrint!();
+              }),
+      ], title: Text('معاينة ${ar(index + 1)} / ${ar(widget.pages.length)}')),
       body: PageView.builder(
           controller: controller,
           itemCount: widget.pages.length,
