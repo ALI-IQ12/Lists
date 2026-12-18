@@ -161,7 +161,7 @@ Future<T?> showModernChoices<T>(
                         ])));
             return Stack(children: [
               Positioned(
-                  left: left,
+                  left: left.toDouble(),
                   width: width,
                   top: floating
                       ? minY
