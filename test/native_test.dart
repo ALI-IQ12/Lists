@@ -583,7 +583,7 @@ void main() {
     final restored = SeatingPlan(rolls(4), saved!['seating']);
     expect(restored.pages.first.desks.first.first!.index, 1);
     expect(restored.pages.first.desks.first.last!.index, 0);
-    await tester.pageBack();
+    Navigator.of(tester.element(zoomSeat(0))).pop();
     await tester.pumpAndSettle();
     await tap(find.text('القاعات والقطاعات'));
     await tap(key('room-size'));
