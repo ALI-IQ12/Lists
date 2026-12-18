@@ -108,7 +108,7 @@ void main() {
         isTrue);
     expect(restored.pages.map((x) => x.sector).toSet().length,
         restored.pages.length);
-    restored.release(restored.pages.first);
+    restored.release(restored.pages.singleWhere((page) => page.sector == 5));
     expect(restored.pages.expand((x) => x.members), hasLength(18));
     expect(restored.pages.where((x) => x.assigned).single.sector, 2);
     restored.mixed = false;
@@ -583,6 +583,29 @@ void main() {
     final restored = SeatingPlan(rolls(4), saved!['seating']);
     expect(restored.pages.first.desks.first.first!.index, 1);
     expect(restored.pages.first.desks.first.last!.index, 0);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tap(find.text('القاعات والقطاعات'));
+    await tap(key('room-size'));
+    await tester.enterText(key('sector-capacity'), '٢');
+    await tap(key('apply-capacity'));
+    expect(find.text('قطاع رقم ٢'), findsOneWidget);
+    await tap(key('add-sector'));
+    await tap(key('member-0:0'));
+    await tap(key('member-0:2'));
+    await tap(key('confirm-sector'));
+    await tap(key('add-sector'));
+    expect(key('member-0:0'), findsNothing);
+    expect(key('member-0:2'), findsNothing);
+    await tap(key('member-0:1'));
+    await tap(key('member-0:3'));
+    await tap(key('confirm-sector'));
+    await tap(key('save-sectors'));
+    final savedPlan = SeatingPlan(rolls(4), saved!['seating']);
+    expect(savedPlan.capacity, 2);
+    expect(savedPlan.pages.first.members, ['0:0', '0:2']);
+    expect(savedPlan.pages.last.members, ['0:1', '0:3']);
+    expect(savedPlan.pages.map((p) => p.sector), [1, 2]);
   });
 
   testWidgets(

@@ -350,7 +350,7 @@ extension _NativeHome on _ApprovedStudioState {
     await runDocumentJob(
         'تجهيز صورة الورقة', 'تعذّرت المشاركة، جرّب حفظ الورقة من مركز الطباعة',
         () async {
-      await _catalog;
+      if (PaperDesignCatalog.all.isEmpty) await _catalog;
       final size = paperSize(page.v);
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..scale(2);
@@ -383,7 +383,7 @@ extension _NativeHome on _ApprovedStudioState {
       return;
     }
     try {
-      await _catalog;
+      if (PaperDesignCatalog.all.isEmpty) await _catalog;
     } catch (_) {
       if (mounted) notify('تعذّر تحميل التصميم');
       return;
