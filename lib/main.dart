@@ -16,6 +16,7 @@ import 'native_store.dart';
 import 'package:flutter/foundation.dart' show compute;
 import 'approved_studio.dart';
 import 'model.dart';
+import 'modern_picker.dart';
 import 'studio_data.dart';
 
 part 'choice_sheet.dart';

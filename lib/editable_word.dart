@@ -235,7 +235,7 @@ class _WordFile {
     final background = _wordColor(v, 'backgroundColor') ??
         (design == null ? null : _rgb(design.paper));
     final roles = List.generate(t.cols, (i) => paperColumnRole(t, i));
-    final headingSize = (setting(v, 'headingFont', 11, 7, 18) * 1.5).round();
+    final headingSize = (setting(v, 'headingFont', 10, 7, 18) * 1.5).round();
     final cellSize = (setting(v, 'cellFont', 11, 7, 18) * 1.5).round();
     // Physical left-to-right grid with the sequence column on the right.
     // This preserves vertical text in readers that mishandle bidiVisual.

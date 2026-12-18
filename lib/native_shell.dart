@@ -1,9 +1,9 @@
 part of 'approved_studio.dart';
 
-const _brand = Color(0xff142d32);
-const _orange = Color(0xfff5a370);
+const _brand = _dark;
+const _orange = _accent;
 const _mint = Color(0xffe5f4ee);
-const _green = Color(0xff157569);
+const _green = Color(0xff087766);
 const _icons = [
   Icons.menu_book_outlined,
   Icons.text_fields,
@@ -25,9 +25,9 @@ const _space = SizedBox(width: 8);
 extension _NativeShell on _ApprovedStudioState {
   bool get night => draft['night'] == true;
   Color get foreground => night ? Colors.white : _ink;
-  Color get surface => night ? const Color(0xff172f34) : Colors.white;
+  Color get surface => night ? const Color(0xff192f39) : Colors.white;
   Color get background =>
-      night ? const Color(0xff0c1e22) : const Color(0xfff5f6f3);
+      night ? const Color(0xff0e2129) : const Color(0xfff1f6f5);
   Widget label(String value,
           {double size = 13, Color? color, bool bold = true, int lines = 2}) =>
       Text(value,
@@ -178,48 +178,17 @@ extension _NativeShell on _ApprovedStudioState {
 
   Widget selector(String title, IconData icon, List<String> choices,
           String active, ValueChanged<String> choose) =>
-      PopupMenuButton<String>(
-          tooltip: title,
-          position: PopupMenuPosition.under,
-          offset: const Offset(0, 5),
-          color: surface,
-          surfaceTintColor: Colors.transparent,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: const BorderSide(color: _line)),
-          onSelected: choose,
-          itemBuilder: (_) => [
-                for (final (i, name) in choices.indexed)
-                  PopupMenuItem<String>(
-                      value: name,
-                      child: Row(children: [
-                        badge(
-                            icon == Icons.school_outlined
-                                ? _schoolIcons[i % 6]
-                                : icon,
-                            i,
-                            size: 31),
-                        _space,
-                        Expanded(child: label(name, size: 13)),
-                        if (name == active)
-                          Icon(Icons.check_circle,
-                              color: night ? _orange : _green, size: 18)
-                      ]))
-              ],
-          child: Container(
-              height: 44,
-              decoration: BoxDecoration(
-                  color:
-                      night ? const Color(0xff254b50) : const Color(0xfff4f7f6),
-                  borderRadius: BorderRadius.circular(11)),
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              child: Row(children: [
-                Icon(icon, color: night ? _orange : _green, size: 17),
-                const SizedBox(width: 5),
-                Expanded(child: label(title, size: 12, lines: 1)),
-                Icon(Icons.expand_more,
-                    color: night ? _orange : _green, size: 17)
-              ])));
+      homeMenu<String>(
+          icon == Icons.school_outlined ? 'library-grades' : 'library-filter',
+          title,
+          choices,
+          active,
+          (v) => v, (v) {
+        final i = choices.indexOf(v);
+        return badge(
+            icon == Icons.school_outlined ? _schoolIcons[i % 6] : icon, i,
+            size: 31);
+      }, choose);
 
   Future<bool> confirm(String question) async =>
       await studioDialog<bool>(
@@ -338,7 +307,6 @@ extension _NativeShell on _ApprovedStudioState {
               fillColor: Colors.white,
               prefixIcon: const Icon(Icons.search, size: 21)));
   Widget topBar() {
-    final l = current;
     final narrow = MediaQuery.sizeOf(context).width < 366;
     Widget topIcon(IconData icon, String name, VoidCallback action) => SizedBox(
         width: narrow ? 30 : 33,
@@ -355,10 +323,8 @@ extension _NativeShell on _ApprovedStudioState {
     return Container(
         decoration: BoxDecoration(
             color: _brand,
-            borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(tab == 0 ? 24 : 0))),
-        padding: EdgeInsets.fromLTRB(
-            narrow ? 8 : 15, 9, narrow ? 8 : 15, tab == 0 ? 20 : 10),
+            borderRadius: BorderRadius.vertical(bottom: Radius.zero)),
+        padding: EdgeInsets.fromLTRB(narrow ? 8 : 15, 9, narrow ? 8 : 15, 10),
         child: SafeArea(
             bottom: false,
             child: Column(children: [
@@ -394,51 +360,6 @@ extension _NativeShell on _ApprovedStudioState {
                         child: cmd('إضافة قائمة', Icons.add, () => editList(),
                             color: _orange))),
               ]),
-              if (tab == 0 && l != null) ...[
-                const Divider(color: Colors.white12, height: 21),
-                const SizedBox(height: 7),
-                Row(children: [
-                  subject(l, size: narrow ? 45 : 50),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        label(l.title,
-                            color: Colors.white, size: narrow ? 17 : 19),
-                        label(
-                            'الصف $grade${l.section.isEmpty ? '' : ' · شعبة ${l.section}'}',
-                            color: Colors.white70,
-                            bold: false,
-                            size: 12)
-                      ])),
-                  Container(
-                      width: 1,
-                      height: 33,
-                      color: Colors.white24,
-                      margin:
-                          EdgeInsets.symmetric(horizontal: narrow ? 7 : 13)),
-                  const Icon(Icons.people_outline, color: _orange, size: 18),
-                  _space,
-                  label(
-                      '${ar(pupils.where((p) => (p['name'] ?? '') != '').length)} تلميذًا',
-                      color: Colors.white,
-                      size: 12)
-                ]),
-                const SizedBox(height: 16),
-                pair(
-                    cmd(
-                        l.data['locked'] == true
-                            ? 'فتح القائمة'
-                            : 'متابعة التحرير',
-                        l.data['locked'] == true
-                            ? Icons.lock_outline
-                            : Icons.edit_outlined,
-                        () => switchTab(2),
-                        color: _orange),
-                    cmd('مركز الطباعة', Icons.print_outlined, printCenter,
-                        color: _brand)),
-              ]
             ])));
   }
 
@@ -474,12 +395,10 @@ extension _NativeShell on _ApprovedStudioState {
                                       const EdgeInsets.symmetric(vertical: 6),
                                   decoration: BoxDecoration(
                                       color: tab == i
-                                          ? const Color(0xff30494c)
+                                          ? const Color(0x17ffffff)
                                           : null,
-                                      border: Border.all(
-                                          color: tab == i
-                                              ? _orange
-                                              : Colors.transparent),
+                                      border:
+                                          Border.all(color: Colors.transparent),
                                       borderRadius: BorderRadius.circular(17)),
                                   child: Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -538,7 +457,7 @@ extension _NativeShell on _ApprovedStudioState {
                             : IgnorePointer(ignoring: busy, child: navBar()),
                     body: Stack(children: [
                       Column(children: [
-                        if (tab != 0) topBar(),
+                        topBar(),
                         Expanded(
                             child: SafeArea(
                                 top: false,
@@ -605,7 +524,8 @@ extension _NativeShell on _ApprovedStudioState {
           if (l.data['locked'] == true)
             Icon(Icons.lock_outline, size: 16, color: foreground),
           if (library && selected)
-            Icon(Icons.check_circle_rounded, color: night ? _orange : _green, size: 18),
+            Icon(Icons.check_circle_rounded,
+                color: night ? _orange : _green, size: 18),
           if (library)
             IconButton(
                 onPressed: () => listOptions(l),
@@ -907,17 +827,30 @@ extension _NativeShell on _ApprovedStudioState {
                                     }))
                         ]),
                     actions: [
-                      Row(children:[
+                      Row(children: [
                         for (final item in [
                           ('settings', 'الهوامش'),
                           ('preview', 'معاينة'),
                           ('download', 'تحميل'),
                           ('print', 'طباعة')
                         ])
-                          Expanded(child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),
-                            child:action(item.$2, item.$1=='settings' ? editMargins
-                              : chosen.isEmpty ? null : ()=>Navigator.pop(ctx,item.$1),
-                              background: item.$1=='print' ? _dark : item.$1=='download' ? _accent : null)))
+                          Expanded(
+                              child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 2),
+                                  child: action(
+                                      item.$2,
+                                      item.$1 == 'settings'
+                                          ? editMargins
+                                          : chosen.isEmpty
+                                              ? null
+                                              : () =>
+                                                  Navigator.pop(ctx, item.$1),
+                                      background: item.$1 == 'print'
+                                          ? _dark
+                                          : item.$1 == 'download'
+                                              ? _accent
+                                              : null)))
                       ])
                     ])));
     if (!mounted || command == null) return;

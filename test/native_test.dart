@@ -80,6 +80,108 @@ RecordData previous() {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+      'named sectors leave every other pupil in one automatic room and survive restart',
+      () {
+    final p = SeatingPlan(rolls(9), {
+      'mode': 'mix',
+      'picks': ['all', 'all'],
+      'cols': 2,
+      'per': 2,
+      'sheetSize': 4
+    });
+    expect(p.assign(1, ['0:2', '0:7', '1:0']), isTrue);
+    expect(p.assign(2, ['1:0', '0:1']), isFalse);
+    expect(p.assign(1, ['0:5']), isFalse);
+    expect(p.assign(2, ['0:0', '1:1', '1:2', '1:5', '1:6', '1:8']), isTrue);
+    p.quota = 3;
+    p.build();
+    expect(p.pages.map((x) => x.sector), [1, 2, 3, 4, 5]);
+    expect(p.pages.map((x) => x.count), [3, 6, 3, 3, 3]);
+    expect(p.pages.expand((x) => x.members).toSet(), p.pool.keys.toSet());
+    p.swap(p.pages.first, 0, 1);
+    final restored = SeatingPlan(rolls(9), jsonDecode(jsonEncode(p.toJson())));
+    expect(restored.pages.first.members, p.pages.first.members);
+    expect(restored.pages[1].members.toSet(),
+        {'0:0', '1:1', '1:2', '1:5', '1:6', '1:8'});
+    expect(restored.assign(5, ['1:0', '0:7'], replacing: restored.pages.first),
+        isTrue);
+    expect(restored.pages.map((x) => x.sector).toSet().length,
+        restored.pages.length);
+    restored.release(restored.pages.singleWhere((page) => page.sector == 5));
+    expect(restored.pages.expand((x) => x.members), hasLength(18));
+    expect(restored.pages.where((x) => x.assigned).single.sector, 2);
+    restored.mixed = false;
+    restored.build();
+    expect(restored.assign(1, ['0:1', '1:3']), isFalse);
+    expect(restored.assign(1, ['1:7', '1:8']), isTrue);
+    expect(restored.pages.first.members, ['1:7', '1:8']);
+    restored.mixed = true;
+    restored.build();
+    expect(restored.pages.first.sector, 2);
+  });
+  test(
+      'uneven grades, both desk sizes, vacancies and odd room capacities keep every identity',
+      () {
+    for (final n in [0, 1, 2, 6, 21, 55]) {
+      for (final m in [0, 1, 2, 7, 20]) {
+        for (final pair in [1, 2]) {
+          for (final holes in [false, true]) {
+            final p = SeatingPlan(rolls(55), {
+              'cols': 1,
+              'mode': 'mix',
+              'allow': holes,
+              'per': pair,
+              'sheetSize': 7,
+              'picks': [List.generate(n, (i) => i), List.generate(m, (i) => i)]
+            });
+            final people = p.pages.expand((x) => x.students).toList();
+            expect(people.length, n + m);
+            expect(p.pages.expand((x) => x.members).toSet().length, n + m);
+            expect(people.map((s) => s.number),
+                List.generate(n + m, (i) => i + 1));
+            if (!holes) expect(p.vacant, 0);
+            for (final page in p.pages) {
+              expect(page.count, lessThanOrEqualTo(7));
+              for (final d in page.desks) {
+                if (!holes) expect(d.contains(null), isFalse);
+                if (d.length == 2 && d.last != null)
+                  expect(d.first!.grade, isNot(d.last!.grade));
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+  test('room groups follow register sorting and pupil removal', () {
+    final draft = nativeDraft(previous());
+    final lists = (draft['lists'] as List)
+        .cast<RecordData>()
+        .map(StudioList.new)
+        .toList();
+    final r = registerFor(draft, lists, grades.first);
+    draft['seating'] = {
+      'assignments': {
+        'class0:8': ['0:0', '0:3', '0:1']
+      }
+    };
+    applyRegister(draft, lists, grades.first, [r[1], r[2], r[0]], [1, 2, 0]);
+    expect(draft['seating']['assignments']['class0:8'], ['0:2', '0:0']);
+  });
+  test(
+      'default list headings stay compact without changing user-selected typography',
+      () {
+    final draft = nativeDraft(previous());
+    final item = StudioList(draft['lists'][0]);
+    final first = PaperLayout(item.pages('A4', 'portrait').first);
+    expect(first.ys.last - first.ys.first, lessThanOrEqualTo(20));
+    item.appearance['headingFont'] = '15';
+    final large = PaperLayout(item.pages('A4', 'portrait').first);
+    expect(large.ys.last - large.ys.first,
+        greaterThan(first.ys.last - first.ys.first));
+  });
+
   test('single lane, quotas and sector overrides survive restart', () {
     final p = SeatingPlan(rolls(17), {'cols': 1, 'sheetSize': 8});
     p.setPage(p.pages.first, count: 6, sector: 35);
@@ -170,7 +272,7 @@ void main() {
       expect(seats.map((p) => p!.number), [1, 2, 3, 4, 5, 6, 7, 8]);
       expect(plan.vacant, 0);
       if (per == 2)
-        expect(plan.pages.first.desks.map((d) => d.length), [2, 2, 1]);
+        expect(plan.pages.first.desks.map((d) => d.length), [2, 1, 1, 1]);
       plan.mixed = false;
       plan.build();
       expect(plan.pages.map((p) => p.count), [5, 2, 1]);
@@ -419,9 +521,23 @@ void main() {
 
     expect(tester.getTopLeft(key('home-preview-m0')).dy,
         greaterThan(tester.getBottomLeft(key('open-grade')).dy));
+    await tap(find.byTooltip('الورقة التالية'));
+    await tap(key('home-preview-m0'));
+    expect(
+        tester
+            .widget<FullPaperPreview>(find.byType(FullPaperPreview))
+            .initialPage,
+        1);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tap(key('home-list'));
     await tap(find.text('العلوم'));
     expect(key('home-preview-m1'), findsOneWidget);
+    await tester.drag(key('home-preview-m1'), const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(key('home-preview-m0'), findsOneWidget);
+    await tap(key('home-style-34'));
+    expect(data['lists'][0]['paperStyle'], 'style-34');
     await tap(key('nav-1'));
     await tap(find.text('مركز الطباعة'));
     await tap(find.text('جميع القوائم'));
@@ -467,6 +583,29 @@ void main() {
     final restored = SeatingPlan(rolls(4), saved!['seating']);
     expect(restored.pages.first.desks.first.first!.index, 1);
     expect(restored.pages.first.desks.first.last!.index, 0);
+    Navigator.of(tester.element(zoomSeat(0))).pop();
+    await tester.pumpAndSettle();
+    await tap(find.text('القاعات والقطاعات'));
+    await tap(key('room-size'));
+    await tester.enterText(key('sector-capacity'), '٢');
+    await tap(key('apply-capacity'));
+    expect(find.text('قطاع رقم ٢'), findsOneWidget);
+    await tap(key('add-sector'));
+    await tap(key('member-0:0'));
+    await tap(key('member-0:2'));
+    await tap(key('confirm-sector'));
+    await tap(key('add-sector'));
+    expect(key('member-0:0'), findsNothing);
+    expect(key('member-0:2'), findsNothing);
+    await tap(key('member-0:1'));
+    await tap(key('member-0:3'));
+    await tap(key('confirm-sector'));
+    await tap(key('save-sectors'));
+    final savedPlan = SeatingPlan(rolls(4), saved!['seating']);
+    expect(savedPlan.capacity, 2);
+    expect(savedPlan.pages.first.members, ['0:0', '0:2']);
+    expect(savedPlan.pages.last.members, ['0:1', '0:3']);
+    expect(savedPlan.pages.map((p) => p.sector), [1, 2]);
   });
 
   testWidgets(
@@ -626,14 +765,14 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
-    expect(find.text('فتح قوائم الصف'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-campus')), findsOneWidget);
     await tap(find.byKey(const ValueKey('home-grades')));
     expect(find.byType(BottomSheet), findsNothing);
     await tap(find.byKey(const ValueKey('home-grade-5')));
-    expect(find.text('الصف السادس الابتدائي'), findsOneWidget);
-    expect(find.text('الرياضيات'), findsOneWidget);
-    expect(saved, isNull);
-    await tap(find.text('فتح قوائم الصف'));
+    expect(find.text('الصف السادس'), findsOneWidget);
+    expect(find.text('الرياضيات'), findsWidgets);
+    expect(saved!['grade'], grades.last);
+    await tap(find.byKey(const ValueKey('nav-1')));
     expect(find.text('مكتبة القوائم'), findsOneWidget);
     await tap(find.text('كل القوائم'));
     expect(find.byType(BottomSheet), findsNothing);

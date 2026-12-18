@@ -558,7 +558,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
               onChanged: (value) => update(
                   () => list.appearance['bodyBold'] = value ? 'on' : 'off')),
           numberStyle('headerFont', 'خط الترويسة', 13, 8, 20),
-          numberStyle('headingFont', 'خط عناوين الأعمدة', 11, 7, 18),
+          numberStyle('headingFont', 'خط عناوين الأعمدة', 10, 7, 18),
           numberStyle('cellFont', 'خط الخلايا', 11, 7, 18),
           numberStyle('footerFont', 'خط التذييل', 12, 7, 18),
         ]),

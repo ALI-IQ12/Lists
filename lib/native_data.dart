@@ -291,6 +291,27 @@ void applyRegister(RecordData draft, List<StudioList> lists, String grade,
     for (final (i, j) in from.indexed)
       if (j != null) j: i
   };
+  final assignments = draft['seating']?['assignments'];
+  if (assignments is Map) {
+    for (final key in assignments.keys.toList()) {
+      final group = assignments[key];
+      if (group is! List) continue;
+      final updated = <String>[];
+      for (final id in group.whereType<String>()) {
+        if (!id.startsWith('$g:')) {
+          updated.add(id);
+          continue;
+        }
+        final next = indices[int.tryParse(id.split(':').last)];
+        if (next != null) updated.add('$g:$next');
+      }
+      if (updated.isEmpty) {
+        assignments.remove(key);
+      } else {
+        assignments[key] = updated;
+      }
+    }
+  }
   final manual = draft['seating']?['manual'];
   if (manual is Map) {
     for (final key in manual.keys.toList()) {
