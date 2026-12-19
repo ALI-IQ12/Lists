@@ -6,21 +6,87 @@ on:
         description: Publish both installers to GitHub Releases for a new app version
         type: boolean
         default: false
+      check_signing:
+        description: فحص التوقيع فقط دون بناء التطبيق أو نشره
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   FLUTTER_VERSION: '3.50.1'
+  QAWAEMI_CERT_SHA256: 'db98641c59b5182a86d2071938259f91f2b7f152297fa56ab90c8f9a39a2acf6'
 jobs:
+  signing_setup:
+    name: Check Android signing configuration
+    runs-on: ubuntu-latest
+    permissions: {}
+    timeout-minutes: 3
+    outputs:
+      ready: ${{ steps.certificate.outputs.ready }}
+    steps:
+      - name: Check branch, caller and signing mode
+        id: access
+        env:
+          OWNER_ON_MAIN: >-
+            ${{ github.ref == 'refs/heads/main' &&
+                github.actor == github.repository_owner &&
+                github.triggering_actor == github.repository_owner }}
+          PUBLISH: ${{ inputs.publish }}
+          CHECK_ONLY: ${{ inputs.check_signing }}
+        run: |
+          set -euo pipefail
+          if [[ "$CHECK_ONLY" == true && "$PUBLISH" == true ]]; then
+            echo "::error::Select either check_signing or publish, never both."
+            exit 1
+          fi
+          if [[ "$OWNER_ON_MAIN" != true ]]; then
+            if [[ "$CHECK_ONLY" == true || "$PUBLISH" == true ]]; then
+              echo "::error::Only the owner on main can check signing or publish."
+              exit 1
+            fi
+            echo "::notice::Test build only. No release key will be used."
+            exit 0
+          fi
+          echo "allowed=true" >> "$GITHUB_OUTPUT"
+      # No checkout or third-party actions in this job.
+      - name: Verify the private key and Qawaemi certificate
+        id: certificate
+        if: steps.access.outputs.allowed == 'true'
+        env:
+          REQUIRED: ${{ inputs.publish || inputs.check_signing }}
+          QAWAEMI_KEYSTORE_BASE64: ${{ secrets.QAWAEMI_KEYSTORE_BASE64 }}
+          QAWAEMI_KEYSTORE_PASSWORD: ${{ secrets.QAWAEMI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          if [[ -z "$QAWAEMI_KEYSTORE_BASE64" && -z "$QAWAEMI_KEYSTORE_PASSWORD" && "$REQUIRED" != true ]]; then
+            echo "::warning::Signing secrets are missing. The Android artifact is for testing only."
+            exit 0
+          fi
+          : "${QAWAEMI_KEYSTORE_BASE64:?Missing QAWAEMI_KEYSTORE_BASE64 in Actions secrets}"
+          : "${QAWAEMI_KEYSTORE_PASSWORD:?Missing QAWAEMI_KEYSTORE_PASSWORD in Actions secrets}"
+          key=$(mktemp "$RUNNER_TEMP/qawaemi.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$QAWAEMI_KEYSTORE_BASE64" | base64 -d > "$key"
+          unset QAWAEMI_KEYSTORE_BASE64
+          args=(-storetype PKCS12 -keystore "$key" -alias qawaemi -storepass:env QAWAEMI_KEYSTORE_PASSWORD)
+          actual=$(keytool -exportcert "${args[@]}" | sha256sum | cut -d' ' -f1)
+          if [[ "$actual" != "$QAWAEMI_CERT_SHA256" ]]; then
+            echo "::error::The certificate does not match the Qawaemi release key."
+            exit 1
+          fi
+          # Exercise the private key without keeping or sending the certificate request.
+          keytool -certreq "${args[@]}" -keypass:env QAWAEMI_KEYSTORE_PASSWORD > /dev/null
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "تم التحقق من مفتاح التوقيع ومطابقة شهادة قوائمي 18.0.1." >> "$GITHUB_STEP_SUMMARY"
+
   build:
     name: Android APK and Flutter tests
+    needs: signing_setup
+    if: ${{ !inputs.check_signing }}
     runs-on: ubuntu-latest
     timeout-minutes: 35
     steps:
-      - name: Require main for published builds
-        if: inputs.publish && (github.ref != 'refs/heads/main' || github.actor != github.repository_owner)
-        run: |
-          echo "::error::Only the repository owner can publish from main. For a test build, clear publish."
-          exit 1
       - name: Checkout repository
         uses: actions/checkout@v4
       - name: Resolve Flutter project (source files or uploaded ZIP)
@@ -172,6 +238,8 @@ jobs:
 
   windows:
     name: Windows x64 installer
+    needs: signing_setup
+    if: ${{ !inputs.check_signing }}
     runs-on: windows-2025
     timeout-minutes: 35
     outputs:
@@ -220,11 +288,16 @@ jobs:
 
   sign:
     name: Sign Android with the Qawaemi release certificate
-    needs: build
-    if: inputs.publish
+    needs: [signing_setup, build]
+    if: >-
+      needs.signing_setup.outputs.ready == 'true' &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: qawaemi-android-apk
       - name: Apply the release key
@@ -250,10 +323,10 @@ jobs:
           dir="$ANDROID_HOME/build-tools/36.0.0"
           "$dir/apksigner" verify --verbose --print-certs signed.apk | tee cert.txt
           actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
-          test "$actual" = "db98641c59b5182a86d2071938259f91f2b7f152297fa56ab90c8f9a39a2acf6"
+          test "$actual" = "$QAWAEMI_CERT_SHA256"
           "$dir/zipalign" -c -P 16 4 signed.apk
           "$dir/aapt" dump badging signed.apk | grep "^package: name='com.school.qawaemi' "
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: qawaemi-android-signed
           path: signed.apk
@@ -263,15 +336,18 @@ jobs:
   release:
     name: Publish APK and EXE together
     needs: [sign, windows]
-    if: inputs.publish
+    if: >-
+      inputs.publish && !inputs.check_signing && needs.sign.result == 'success' &&
+      github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: qawaemi-android-signed
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: qawaemi-windows-setup
       - name: Create a versioned GitHub release
