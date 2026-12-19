@@ -1,0 +1,68 @@
+name: Verify the signed Qawaemi 18.0.1 installers and publish
+on:
+  push:
+    branches: [codex/publish-18-0-1]
+    paths: ['.github/workflows/publish-1801.yml']
+permissions:
+  actions: read
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    if: github.repository == 'ALI-IQ12/Lists' && github.actor == github.repository_owner
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-android-apk
+          run-id: 50422640369
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: qawaemi-windows-setup
+          run-id: 50422640369
+          github-token: ${{ github.token }}
+      - name: Reproduce the offline-signed Android package and verify both files
+        run: |
+          set -euo pipefail
+          # Only public signature data travels in the binary patch. No signing credentials on the runner.
+          echo "93ef0265e4b526391c4cb20c39c90e356a6dbc861711ecbc1916ba7981d5d49a  app-release.apk" | sha256sum -c -
+          git apply --binary tool/android-1801.patch
+          apk=Qawaemi-v18.0.1.apk
+          mv app-release.apk "$apk"
+          sha256sum -c tool/release-1801.sha256
+          dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$dir/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/identity.txt"
+          fingerprint=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' "$RUNNER_TEMP/identity.txt")
+          test "$fingerprint" = 'db98641c59b5182a86d2071938259f91f2b7f152297fa56ab90c8f9a39a2acf6'
+          "$dir/zipalign" -c -P 16 4 "$apk"
+          "$dir/aapt" dump badging "$apk" > "$RUNNER_TEMP/application.txt"
+          grep -F "package: name='com.school.qawaemi' versionCode='31' versionName='18.0.1'" "$RUNNER_TEMP/application.txt"
+          grep -F "launchable-activity: name='com.school.exam_lists.MainActivity'" "$RUNNER_TEMP/application.txt"
+          unzip -tq "$apk"
+      - name: Publish the verified installers together
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          target=fe71887769cabcefb119bd002716b2a2969a2caa
+          tag=v18.0.1
+          api="repos/$GH_REPO/releases/488659206"
+          gh api "$api" | jq -e --arg target "$target" --arg tag "$tag" '.draft and .tag_name==$tag and .target_commitish==$target and (.assets|length)==0'
+          gh release upload "$tag" Qawaemi-v18.0.1.apk Qawaemi-v18.0.1-Windows-x64-Setup.exe
+          gh api "$api" > "$RUNNER_TEMP/release.json"
+          python3 - "$RUNNER_TEMP/release.json" <<'PY'
+          import json,sys
+          from pathlib import Path
+          result=json.loads(Path(sys.argv[1]).read_text())
+          expected={line.split()[1]:'sha256:'+line.split()[0] for line in Path('tool/release-1801.sha256').read_text().splitlines()}
+          assert result['draft'] and len(result['assets'])==2
+          assert {a['name']:a['digest'] for a in result['assets'] if a['state']=='uploaded'} == expected
+          PY
+          gh release edit "$tag" --target "$target" --draft=false --latest
+          gh release view "$tag" --json url,assets,isDraft
+
