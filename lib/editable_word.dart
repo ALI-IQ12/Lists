@@ -4,7 +4,7 @@ part of 'exports.dart';
 // student values, marks, metadata and signatures remain Word text.
 Future<Uint8List> makeEditableDocx(
     List<PaperPage> pages, ui.Image logo, void Function(int, int) progress,
-    {ui.Image? stamp}) async {
+    {ui.Image? stamp, Map<String, ui.Image> images = const {}}) async {
   final media = <String, Uint8List>{};
   Future<void> add(String id, ui.Image image) async {
     if (media.containsKey(id)) return;
@@ -13,11 +13,15 @@ Future<Uint8List> makeEditableDocx(
     media[id] = Uint8List.sublistView(data);
   }
 
-  if (pages
-      .any((p) => p.v['show-header'] != 'off' && p.v['show-logo'] != 'off')) {
+  if (pages.any((p) => visibleItem(p, 'logo'))) {
     await add('logo', logo);
   }
-  if (stamp != null) await add('stamp', stamp);
+  if (stamp != null && pages.any((p) => visibleItem(p, 'stamp')))
+    await add('stamp', stamp);
+  for (final entry in images.entries) {
+    if (pages.any((p) => visibleItem(p, entry.key)))
+      await add(entry.key, entry.value);
+  }
   for (final page in pages) {
     final watermark = page.v['watermark'] ?? '';
     final key = 'watermark:$watermark';
@@ -49,6 +53,10 @@ Future<Uint8List> makeEditableDocx(
     }
   }
   final doc = _WordFile(media);
+  for (final e
+      in {'logo': logo, if (stamp != null) 'stamp': stamp, ...images}.entries) {
+    doc.ratios[e.key] = e.value.width / e.value.height;
+  }
   for (final (i, page) in pages.indexed) {
     doc.sheet(page, i);
     progress(i + 1, pages.length);
@@ -99,6 +107,7 @@ class _WordFile {
   final Map<String, Uint8List> media;
   final body = StringBuffer();
   int drawingId = 0;
+  final ratios = <String, double>{};
 
   String picture(String key, ui.Rect rect,
       {String crop = '', int opacity = 100000}) {
@@ -138,9 +147,14 @@ class _WordFile {
           ui.Rect.fromLTWH(0, height - bottom, width, bottom),
           crop: '<a:srcRect t="55066"/>'));
     }
-    final header = v['show-header'] != 'off';
-    if (header && v['show-logo'] != 'off') {
-      art.write(picture('logo', layout.elementRect('logo')));
+    for (final key in imageKeys) {
+      if (!visibleItem(page, key) || !media.containsKey(key)) continue;
+      final rect = layout.elementRect(key);
+      final ratio = ratios[key] ?? 1;
+      final w = math.min(rect.width, rect.height * ratio);
+      art.write(picture(key,
+          ui.Rect.fromCenter(center: rect.center, width: w, height: w / ratio),
+          opacity: (imageOpacity(page, key) * 100000).round()));
     }
     final cy =
         v['waterPosition'] == 'bottom' ? layout.footerTop - 65 : height / 2;
@@ -151,88 +165,84 @@ class _WordFile {
               center: ui.Offset(width / 2, cy), width: width * .65, height: 70),
           opacity: (setting(v, 'waterOpacity', 12, 2, 80) * 1000).round()));
     }
-    art.write(picture(
-        'stamp',
-        ui.Rect.fromCenter(
-            center: ui.Offset(width * .75, cy), width: 90, height: 90),
-        opacity: (setting(v, 'waterOpacity', 12, 2, 80) * 1000).round()));
-    // Reserve exactly the same three regions as the preview. A line in Word
-    // uses twentieths of a point, while a logical paper pixel is 1/96 inch.
-    final pad = (layout.pad * 15).round();
-    final headerSize = (setting(v, 'headerFont', 13, 8, 20) * 1.5).round();
-    body.write(
-        _paragraph('', line: pad, newPage: index > 0, art: art.toString()));
-    if (header) {
-      body.write(_paragraph(v['topText'] ?? 'بسم الله الرحمن الرحيم',
-          size: headerSize + 5,
-          line: 390,
-          ink: ornaments ? _rgb(design.bism) : ink));
+    // Anchor editable text boxes to the very same printable area as the
+    // Flutter painter. No raster copy of a name, grade or label is needed.
+    final style = paperStyle(page);
+    final accent =
+        schoolInk(page) ?? design?.accent ?? const ui.Color(0xff143940);
+    String pt(double value) => '${(value * .75).toStringAsFixed(3)}pt';
+    for (final k in layout.elements.keys) {
+      if (imageKeys.contains(k) || !visibleItem(page, k)) continue;
+      final f = itemStyle(page, k), r = layout.elementRect(k);
+      final section = footerKey(k) ? 'footer' : 'title';
+      final value = ar(
+          '${leftLabels.containsKey(k) ? "${leftLabels[k]}   " : ""}${elementValue(page, k)}');
+      final stat = k.startsWith('stat');
+      final rounded = stat && style['stats'] == 'round';
+      final bg = sheetInk(f['bg']) ??
+          (stat
+              ? (rounded
+                  ? const ui.Color(0xffffffff)
+                  : style['stats'] == 'bar'
+                      ? ui.Color.lerp(accent, const ui.Color(0xffffffff), .9)
+                      : design?.statBackground)
+              : null);
+      final color = sheetInk(f['fg']) ??
+          sheetInk(v['textColor']) ??
+          switch (k) {
+            'bism' => ornament(page, design, 'top')?.bism,
+            'exam' => schoolInk(page) ?? design?.title,
+            _ => null
+          };
+      final align = switch (f['align'] ?? style['${section}Align']) {
+        'left' => 'left',
+        'right' => 'right',
+        'middle' => 'center',
+        _ => leftLabels.containsKey(k) ||
+                ['director', 'schoolLabel', 'school'].contains(k)
+            ? 'right'
+            : 'center'
+      };
+      final vertical = f['dir'] == 1;
+      final length = vertical ? r.height : r.width;
+      final height = vertical ? r.width : r.height;
+      final font = math.min(itemFont(page, k),
+          math.min(height * .74, length / math.max(1, value.length * .54)));
+      final line = _paragraph(value,
+          size: math.max(3, (font * 1.5).round()),
+          line: math.max(15, (font * 19).floor()),
+          ink: color == null ? ink : _rgb(color),
+          bold: f['bold'] ?? style['${section}Bold'] ?? true,
+          align: align,
+          family: _wordFamily(f['font'] ?? style['${section}Family']));
+      final shape = rounded ? 'roundrect' : 'rect';
+      final fill =
+          bg == null || bg.a == 0 ? 'filled="f"' : 'fillcolor="#${_rgb(bg)}"';
+      final stroke = rounded
+          ? 'strokecolor="#${_rgb(accent)}" strokeweight="0.6pt"'
+          : 'stroked="f"';
+      final position =
+          'position:absolute;margin-left:${pt(r.left)};margin-top:${pt(r.top)};width:${pt(r.width)};height:${pt(r.height)};mso-position-horizontal-relative:margin;mso-position-vertical-relative:margin;v-text-anchor:middle';
+      final flow = vertical
+          ? 'layout-flow:vertical;mso-layout-flow-alt:bottom-to-top'
+          : '';
+      art.write(
+          '<w:r><w:pict><v:$shape id="field${++drawingId}" style="$position" $fill $stroke><v:textbox inset="0,0,0,0" style="$flow"><w:txbxContent>$line</w:txbxContent></v:textbox></v:$shape></w:pict></w:r>');
     }
-    final below = (layout.metadataTop * 15).round() - pad - (header ? 390 : 0);
-    body.write(_paragraph('', line: math.max(1, below)));
-    final metaRoom = ((layout.ys.first - layout.metadataTop) * 15).round();
-    if (v['show-metadata'] != 'off') {
-      final line = metaRoom ~/ 3;
-      final school = [
-        page.field('director'),
-        '${v['schoolLabelText'] ?? 'إدارة مدرسة'} ${page.school}'
-      ].where((s) => s.trim().isNotEmpty).join('    •    ');
-      body.write(_paragraph(school, size: headerSize, ink: ink, line: line));
-      body.write(_paragraph(
-          ar('قائمة امتحان ${page.field('exam')}    •    العام الدراسي ${page.field('year')}    •    الدور (${page.field('round')})'),
-          size: headerSize,
-          ink: ink,
-          line: line));
-      body.write(_paragraph(
-          'الصف / ${page.gradeText}      المادة / ${t.sourceSubject}      التاريخ / ${page.dateText}',
-          size: headerSize,
-          ink: ink,
-          line: line));
-    } else {
-      body.write(_paragraph('', line: metaRoom));
-    }
+    body.write(_paragraph('',
+        line: (layout.ys.first * 15).floor(),
+        newPage: index > 0,
+        art: art.toString()));
     _table(page, layout, design, ink);
-    final footSize = (setting(v, 'footerFont', 12, 7, 18) * 1.5).round();
-    if (v['show-stats'] != 'off') {
-      body.write(_paragraph(page.statistics.join('     '),
-          size: math.min(footSize, 17),
-          line: 340,
-          ink: design == null ? ink : _rgb(design.statistics.first.ink),
-          background: design != null && design.statBackground.a > 0
-              ? _rgb(design.statBackground)
-              : null));
-    }
-    if (v['show-sign'] != 'off') {
-      body.write(_paragraph(
-          '${page.signatureLabel} / ${page.teacher}                       مدير المدرسة / ${page.principal}',
-          size: footSize,
-          line: 390,
-          ink: ink));
-    }
-    if (page.showPageNumber) {
-      body.write(_paragraph('صفحة ${ar(page.index + 1)} من ${ar(page.pages)}',
-          size: 14, line: 215, ink: ink));
-    }
-    if (v['show-sign'] == 'off' &&
-        v['show-stats'] == 'off' &&
-        !page.showPageNumber) {
-      body.write(_paragraph('', line: 15));
-    }
+    body.write(_paragraph('', line: 15));
   }
 
   void _table(
       PaperPage page, PaperLayout layout, PaperDesign? design, String ink) {
     final t = page.t, v = page.v;
     final grid = layout.xs.map((x) => (x * 15).round()).toList();
-    final line = (setting(v, 'lineWidth', .85, .3, 3) * 6).round();
-    final borderColor = _wordColor(v, 'borderColor') ??
-        (design == null || design.grid.a == 0 ? '222222' : _rgb(design.grid));
-    final stroke = v['show-grid'] == 'off'
-        ? 'nil'
-        : (design?.dotted ?? false)
-            ? 'dotted'
-            : 'single';
-    final headingColor = _rgb(darkHeading(page, design));
+    final inner = gridLine(page, design, false),
+        outer = gridLine(page, design, true);
     final rowColor = _wordColor(v, 'rowColor');
     final textColor = _wordColor(v, 'textColor');
     final background = _wordColor(v, 'backgroundColor') ??
@@ -252,8 +262,16 @@ class _WordFile {
       'insideH',
       'insideV'
     ]) {
+      final rule = edge.startsWith('inside') ? inner : outer;
+      final stroke = switch (rule.pattern) {
+        'none' => 'nil',
+        'solid' => 'single',
+        'double' => 'double',
+        'dashed' => 'dashed',
+        _ => 'dotted'
+      };
       body.write(
-          '<w:$edge w:val="$stroke" w:sz="$line" w:color="$borderColor"/>');
+          '<w:$edge w:val="$stroke" w:sz="${(rule.width * 6).round().clamp(2, 96)}" w:color="${_rgb(rule.color)}"/>');
     }
     body.write('</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar>');
     for (final side in ['top', 'left', 'bottom', 'right']) {
@@ -286,27 +304,20 @@ class _WordFile {
       }
 
       final fill = header
-          ? headingColor
+          ? _rgb(headingTone(page, design, heading).fill)
           : hex(format['bg']) ??
               ((r - page.start).isOdd ? rowColor : null) ??
               (tone != null && tone.fill.a > 0 ? _rgb(tone.fill) : background);
       final color = header
-          ? 'FFFFFF'
+          ? _rgb(headingTone(page, design, heading).ink)
           : hex(format['fg']) ??
               textColor ??
               (tone != null && tone.ink.a > 0 ? _rgb(tone.ink) : ink);
       final vertical = format['dir'] == null
           ? header && heading.dir.isNotEmpty
           : format['dir'] == 1;
-      final family = switch (format['font'] ??
-          page.formatting?['layout']
-              ?[header ? 'headingFamily' : 'bodyFamily']) {
-        'Cairo' => 'Cairo',
-        'Noto' => 'Noto Sans Arabic',
-        'serif' => 'Times New Roman',
-        'Roboto' => 'Roboto',
-        _ => 'Arial'
-      };
+      final family = _wordFamily(format['font'] ??
+          paperStyle(page)[header ? 'headingFamily' : 'bodyFamily']);
       final font = format['size'] is num
           ? ((format['size'] as num) * 1.5).round()
           : header
@@ -351,9 +362,9 @@ class _WordFile {
           ..add(value.substring(cut + 1));
       }
       final longest = lines.fold<int>(1, (n, s) => math.max(n, s.length));
-      final fit = header ? ((length - 3) / (longest * .39)).floor() : font;
+      final fit = ((length - 3) / (longest * .39)).floor();
       final size = math.max(
-          9,
+          4,
           math.min(math.min(font, fit),
               ((room - 1) * 15 / (13.5 * lines.length)).floor()));
       for (final part in lines) {
@@ -362,11 +373,16 @@ class _WordFile {
             line: (size * 13.5).floor(),
             ink: color,
             family: family,
-            bold:
-                (format['bold'] as bool?) ?? (header || v['bodyBold'] == 'on'),
+            bold: (format['bold'] as bool?) ??
+                (header
+                    ? paperStyle(page)['headingBold'] != false
+                    : v['bodyBold'] == 'on'),
             align: col == 0
                 ? 'center'
-                : switch (format['align'] ?? v['bodyAlign']) {
+                : switch (format['align'] ??
+                    (header
+                        ? paperStyle(page)['headingAlign']
+                        : v['bodyAlign'])) {
                     'right' => 'right',
                     'left' || 'end' => 'left',
                     _ => 'center'
@@ -444,7 +460,15 @@ class _WordFile {
     markup('word/_rels/document.xml.rels',
         '<Relationships xmlns="$rel">$images</Relationships>');
     markup('word/document.xml',
-        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="$officeRel" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>$body</w:body></w:document>');
+        '<w:document xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="$officeRel" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>$body</w:body></w:document>');
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 }
+
+String _wordFamily(dynamic name) => switch (name) {
+      'Tajawal' || 'Amiri' || 'Cairo' || 'Roboto' => name as String,
+      'IBMPlexSansArabic' => 'IBM Plex Sans Arabic',
+      'Noto' => 'Noto Sans Arabic',
+      'serif' => 'Times New Roman',
+      _ => 'Arial'
+    };

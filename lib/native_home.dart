@@ -351,10 +351,12 @@ extension _NativeHome on _ApprovedStudioState {
         'تجهيز صورة الورقة', 'تعذّرت المشاركة، جرّب حفظ الورقة من مركز الطباعة',
         () async {
       if (PaperDesignCatalog.all.isEmpty) await _catalog;
-      final size = paperSize(page.v);
+      final size = physicalPaperSize(page.v);
       final recorder = ui.PictureRecorder();
       final canvas = Canvas(recorder)..scale(2);
-      PaperPainter(page, widget.logo, stamp: widget.stamp).paint(canvas, size);
+      PaperPreviewPainter(page, widget.logo,
+              stamp: widget.stamp, images: widget.images)
+          .paint(canvas, size);
       final picture = recorder.endRecording();
       final image = await picture
           .toImage((size.width * 2).ceil(), (size.height * 2).ceil())
@@ -401,8 +403,8 @@ extension _NativeHome on _ApprovedStudioState {
   Widget homeSheet(StudioList item, List<StudioList> choices, int count,
       List<PaperPage> pages) {
     final index = pageIndex.clamp(0, pages.length - 1);
-    final painter =
-        PaperPreviewPainter(pages[index], widget.logo, stamp: widget.stamp);
+    final painter = PaperPreviewPainter(pages[index], widget.logo,
+        stamp: widget.stamp, images: widget.images);
     void skip(int delta) =>
         pickHome(choices[(choices.indexOf(item) + delta) % choices.length]);
     void turn(int delta) =>
@@ -467,6 +469,7 @@ extension _NativeHome on _ApprovedStudioState {
                                   pages: pages,
                                   logo: widget.logo,
                                   stamp: widget.stamp,
+                                  images: widget.images,
                                   initialPage: index,
                                   onEdit: () => switchTab(2),
                                   onPrint: printCenter)))),

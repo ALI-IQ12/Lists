@@ -127,7 +127,8 @@ extension _NativeGallery on _ApprovedStudioState {
                                       id: key,
                                       painter: () => PaperPreviewPainter(
                                           designPage(l, design.id), widget.logo,
-                                          stamp: widget.stamp))))),
+                                          stamp: widget.stamp,
+                                          images: widget.images))))),
                       label(design.name,
                           size: 12,
                           lines: 1,
@@ -177,8 +178,10 @@ extension _NativeGallery on _ApprovedStudioState {
 
   void setPaperDesign(StudioList item, String id) {
     item.data['paperStyle'] = id;
-    (item.data['layout'] as Map?)
-      ?..remove('top')
+    item.data['layout'] = Map<String, dynamic>.from(sheetLayout(item))
+      ..['headMode'] = 'auto'
+      ..remove('head')
+      ..remove('top')
       ..remove('bottom');
     for (final key in ['borderColor', 'rowColor', 'headingColor']) {
       item.appearance.remove(key);

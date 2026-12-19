@@ -1,8 +1,8 @@
 part of 'approved_studio.dart';
 
 extension _NativeRoster on _ApprovedStudioState {
-  Future<void> staff() async {
-    final g = await gradePicker();
+  Future<void> staff([String? currentGrade]) async {
+    final g = currentGrade ?? await gradePicker();
     if (g == null || !mounted) return;
     final option = await menu('الصف $g الابتدائي', [
       ('subjects', 'معلمو مواد الصف', Icons.groups_outlined),
@@ -18,6 +18,11 @@ extension _NativeRoster on _ApprovedStudioState {
       ('exam', 'الاسم والمديرية والمدير', Icons.school_outlined),
       ('logo', 'تغيير الشعار', Icons.image_outlined),
       ('stamp', 'تغيير الختم', Icons.verified_outlined),
+      ('teacherImage', 'صورة توقيع المعلم', Icons.draw_outlined),
+      ('managerImage', 'صورة توقيع المدير', Icons.history_edu),
+      for (final k in imageKeys)
+        if (draft['schoolIdentity']?[k] != null)
+          ('remove-$k', 'إزالة ${elementNames[k]}', Icons.delete_outline),
       ('clear', 'استعادة الشعار وإزالة الختم', Icons.restore)
     ]);
     if (!mounted || entry == null) return;
@@ -30,25 +35,32 @@ extension _NativeRoster on _ApprovedStudioState {
     if (entry == 'clear') {
       art.remove('stamp');
       art.remove('logo');
+    } else if (entry.startsWith('remove-')) {
+      art.remove(entry.substring(7));
     } else {
-      final picked = await FilePicker.platform
-          .pickFiles(type: FileType.image, withData: true);
-      final bytes = picked?.files.single.bytes;
-      if (bytes == null || !mounted) return;
-      final codec = await ui.instantiateImageCodec(bytes,
-          targetWidth: 700, allowUpscaling: false);
       try {
-        final frame = await codec.getNextFrame();
+        final picked = await FilePicker.platform
+            .pickFiles(type: FileType.image, withData: true);
+        final bytes = picked?.files.single.bytes;
+        if (bytes == null || !mounted) return;
+        final codec = await ui.instantiateImageCodec(bytes,
+            targetWidth: 1400, allowUpscaling: false);
         try {
-          final png =
-              await frame.image.toByteData(format: ui.ImageByteFormat.png);
-          if (png == null) return;
-          art[entry] = base64Encode(Uint8List.sublistView(png));
+          final frame = await codec.getNextFrame();
+          try {
+            final png =
+                await frame.image.toByteData(format: ui.ImageByteFormat.png);
+            if (png == null) return;
+            art[entry] = base64Encode(Uint8List.sublistView(png));
+          } finally {
+            frame.image.dispose();
+          }
         } finally {
-          frame.image.dispose();
+          codec.dispose();
         }
-      } finally {
-        codec.dispose();
+      } catch (_) {
+        if (mounted) notify('تعذّر فتح الصورة، اختر ملف PNG أو JPEG صالحًا');
+        return;
       }
     }
     if (!mounted) return;

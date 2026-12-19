@@ -155,9 +155,13 @@ void main() {
 
     await tester.tap(find.text('المحرّر'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('تخصيص الورقة'));
+    await tester.ensureVisible(find.text('القائمة').last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('تخصيص الورقة'));
+    await tester.tap(find.text('القائمة').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('الأعمدة والعناوين'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الأعمدة والعناوين'));
     await tester.pumpAndSettle();
     expect(find.text('تحرير القائمة'), findsOneWidget);
     await tester.tap(find.text('الأعمدة'));

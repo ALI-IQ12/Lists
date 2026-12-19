@@ -74,6 +74,7 @@ class _WorkspaceState extends State<_Workspace> {
   final _store = _Store();
   late final List<Template> _originals;
   ui.Image? _logo, _stamp;
+  Map<String, ui.Image> _images = {};
   Map<String, dynamic>? _draft;
   late NativeStore _native;
   bool _failed = false;
@@ -173,6 +174,11 @@ class _WorkspaceState extends State<_Workspace> {
       }
     }
 
+    final images = <String, ui.Image>{};
+    for (final k in ['teacherImage', 'managerImage']) {
+      final pic = await readArt(k);
+      if (pic != null) images[k] = pic;
+    }
     final stamp = await readArt('stamp');
     final logo = await readArt('logo') ??
         await _decode(
@@ -180,18 +186,26 @@ class _WorkspaceState extends State<_Workspace> {
     if (!mounted) {
       logo.dispose();
       stamp?.dispose();
+      for (final i in images.values) {
+        i.dispose();
+      }
       return;
     }
+    final oldImages = _images;
     final oldLogo = _logo, oldStamp = _stamp;
     setState(() {
       _draft = draft;
       _logo = logo;
       _stamp = stamp;
+      _images = images;
       _revision++;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       oldLogo?.dispose();
       oldStamp?.dispose();
+      for (final i in oldImages.values) {
+        i.dispose();
+      }
     });
   }
 
@@ -241,6 +255,7 @@ class _WorkspaceState extends State<_Workspace> {
       logo: _logo!,
       originalTemplates: _originals,
       stamp: _stamp,
+      images: _images,
       onSave: (draft) async {
         final rev = _revision;
         await _native.write(draft);
@@ -260,6 +275,9 @@ class _WorkspaceState extends State<_Workspace> {
   void dispose() {
     _logo?.dispose();
     _stamp?.dispose();
+    for (final i in _images.values) {
+      i.dispose();
+    }
     super.dispose();
   }
 }

@@ -1,7 +1,7 @@
 name: exam_lists
 description: Native Arabic school examination lists
 publish_to: 'none'
-version: 18.0.1+31
+version: 18.1.0+32
 environment:
   sdk: '>=3.6.0 <4.0.0'
 dependencies:
@@ -35,6 +35,9 @@ flutter:
     - assets/paper_themes/
     - assets/fonts/OFL.txt
     - assets/fonts/Cairo-OFL.txt
+    - assets/fonts/Tajawal-OFL.txt
+    - assets/fonts/Amiri-OFL.txt
+    - assets/fonts/IBMPlexSansArabic-OFL.txt
 
   fonts:
     - family: Cairo
@@ -45,4 +48,22 @@ flutter:
         - asset: assets/fonts/NotoSansArabic-Regular.ttf
           weight: 400
         - asset: assets/fonts/NotoSansArabic-Bold.ttf
+          weight: 700
+    - family: Tajawal
+      fonts:
+        - asset: assets/fonts/Tajawal-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Tajawal-Bold.ttf
+          weight: 700
+    - family: Amiri
+      fonts:
+        - asset: assets/fonts/Amiri-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Amiri-Bold.ttf
+          weight: 700
+    - family: IBMPlexSansArabic
+      fonts:
+        - asset: assets/fonts/IBMPlexSansArabic-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IBMPlexSansArabic-Bold.ttf
           weight: 700

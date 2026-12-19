@@ -34,6 +34,8 @@ extension _NativeShell on _ApprovedStudioState {
           maxLines: lines,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
+              fontFamily: 'Cairo',
+              fontFamilyFallback: const [paperFontFamily, 'Roboto'],
               fontSize: size,
               fontWeight: bold ? FontWeight.w800 : FontWeight.w500,
               color: color ?? foreground,
@@ -129,7 +131,11 @@ extension _NativeShell on _ApprovedStudioState {
                         if (rows.length > 12)
                           Padding(
                               padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                              child: search(needle, 'بحث',
+                              child: search(
+                                  needle,
+                                  title == 'عناصر الورقة'
+                                      ? 'ابحث في الخيارات'
+                                      : 'بحث',
                                   (v) => refresh(() => needle = v))),
                         Flexible(
                             child: ListView.separated(

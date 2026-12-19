@@ -51,7 +51,7 @@ class _SheetImage extends PdfXObject implements PdfImage {
 typedef _Sheet = ({PdfImage image, List<PaperRule> rules});
 
 Future<_Sheet> _renderSheet(PdfDocument document, PaperPage page, ui.Image logo,
-    ui.Image? stamp) async {
+    ui.Image? stamp, Map<String, ui.Image> images) async {
   final size = paperSize(page.v);
   const scale = 300 / 96;
   final width = (size.width * scale).round(),
@@ -60,7 +60,8 @@ Future<_Sheet> _renderSheet(PdfDocument document, PaperPage page, ui.Image logo,
   final canvas = ui.Canvas(recorder)
     ..scale(width / size.width, height / size.height);
   final rules = <PaperRule>[];
-  PaperPainter(page, logo, stamp: stamp, pdfRules: rules).paint(canvas, size);
+  PaperPainter(page, logo, stamp: stamp, images: images, pdfRules: rules)
+      .paint(canvas, size);
   final picture = recorder.endRecording();
   final image = await _compressPicture(document, picture, width, height);
   return (image: image, rules: rules);
@@ -133,11 +134,12 @@ Future<Uint8List> makeSeatingPdf(bool landscape, int count,
 
 Future<Uint8List> makePdf(
     List<PaperPage> pages, ui.Image logo, void Function(int, int) progress,
-    {ui.Image? stamp}) async {
+    {ui.Image? stamp, Map<String, ui.Image> images = const {}}) async {
   final doc = PdfDocument();
   final sheets = Map<PaperPage, _Sheet>.identity();
   for (final (i, page) in pages.indexed) {
-    final sheet = sheets[page] ??= await _renderSheet(doc, page, logo, stamp);
+    final sheet =
+        sheets[page] ??= await _renderSheet(doc, page, logo, stamp, images);
     final format = pdfFormat(page.v);
     final graphics = PdfPage(doc, pageFormat: format).getGraphics();
     graphics.drawImage(sheet.image, format.marginLeft, format.marginBottom,

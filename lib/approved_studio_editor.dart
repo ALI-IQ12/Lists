@@ -41,6 +41,7 @@ extension _OpenListEditor on _ApprovedStudioState {
                   margins: margins,
                   logo: widget.logo,
                   stamp: widget.stamp,
+                  images: widget.images,
                 )));
     if (!mounted || edited == null) return;
     await change(() {
@@ -68,13 +69,15 @@ class _ListEditorScreen extends StatefulWidget {
       required this.orientation,
       required this.margins,
       required this.logo,
-      this.stamp});
+      this.stamp,
+      this.images = const {}});
   final StudioList source;
   final int initial;
   final String size, orientation;
   final PaperMargins margins;
   final ui.Image logo;
   final ui.Image? stamp;
+  final Map<String, ui.Image> images;
 
   @override
   State<_ListEditorScreen> createState() => _ListEditorScreenState();
@@ -139,7 +142,10 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
       builder: (_) => Theme(
             data: _approvedTheme,
             child: FullPaperPreview(
-                pages: pages, logo: widget.logo, stamp: widget.stamp),
+                pages: pages,
+                logo: widget.logo,
+                stamp: widget.stamp,
+                images: widget.images),
           )));
 
   Widget input(String label, String value, ValueChanged<String> onChanged,
@@ -480,7 +486,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
               height: 170,
               child: Center(child: Builder(builder: (_) {
                 final painter = PaperPreviewPainter(pages.first, widget.logo,
-                    stamp: widget.stamp);
+                    stamp: widget.stamp, images: widget.images);
                 return CustomPaint(
                     size: Size(158 * painter.size.aspectRatio, 158),
                     painter: painter);

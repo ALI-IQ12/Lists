@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'studio_data.dart';
 
@@ -87,7 +88,7 @@ Map styleBucket(Map layout, String key) => layout[key] ??= <String, dynamic>{};
 List<double> resizePair(List<double> widths, int boundary, double change,
     {double minimum = 5}) {
   final out = List<double>.of(widths);
-  if (boundary < 1 || boundary >= out.length) return out;
+  if (!change.isFinite || boundary < 1 || boundary >= out.length) return out;
   final a = out[boundary - 1], b = out[boundary];
   final limit = math.min(minimum, math.min(a, b));
   final delta = change.clamp(limit - a, b - limit);
@@ -98,7 +99,8 @@ List<double> resizePair(List<double> widths, int boundary, double change,
 
 List<double> resizeOne(List<double> values, int index, double value) {
   final total = values.fold<double>(0, (a, b) => a + b);
-  if (values.length < 2 ||
+  if (!value.isFinite ||
+      values.length < 2 ||
       index < 0 ||
       index >= values.length ||
       values[index] >= total) return values;
@@ -108,6 +110,12 @@ List<double> resizeOne(List<double> values, int index, double value) {
 }
 
 void setWidths(StudioList list, List<double> widths) {
+  if (widths.length != list.columns.length ||
+      widths.any((n) => !n.isFinite || n <= 0)) return;
+  final originals = styleBucket(list.data, 'originalWidths');
+  for (final f in list.columns) {
+    originals.putIfAbsent(f['key'], () => f['width']);
+  }
   final fields = list.columns.map((f) => Map<String, dynamic>.of(f)).toList();
   for (final (i, w) in widths.indexed) {
     fields[i]['width'] = w;
@@ -116,6 +124,7 @@ void setWidths(StudioList list, List<double> widths) {
 }
 
 void setHeights(StudioList l, int start, List<double> heights) {
+  if (heights.isEmpty || heights.any((n) => !n.isFinite || n <= 0)) return;
   final mean = heights.fold<double>(0, (a, b) => a + b) / heights.length;
   if (mean <= 0) return;
   final sizes = styleBucket(l.data, 'heights');
@@ -131,7 +140,7 @@ StudioList forOutput(StudioList l, String mode, int copies) {
   if (mode != 'color') {
     final mono = mode == 'mono';
     final layout = <String, dynamic>{...?l.data['layout'] as Map?};
-    for (final k in ['cells', 'row', 'col']) {
+    for (final k in ['cells', 'row', 'col', 'headers', 'items']) {
       final bucket = layout[k] as Map?;
       if (bucket != null) {
         layout[k] = {
@@ -142,6 +151,12 @@ StudioList forOutput(StudioList l, String mode, int copies) {
         };
       }
     }
+    layout
+      ..remove('innerColor')
+      ..remove('outerColor')
+      ..remove('schoolColor')
+      ..remove('head')
+      ..['headMode'] = 'plain';
     data['layout'] = layout;
     data['paperStyle'] = '';
     data['inkMode'] = mode;
@@ -158,3 +173,21 @@ StudioList forOutput(StudioList l, String mode, int copies) {
   }
   return StudioList(data);
 }
+
+void resetMeasures(StudioList l) {
+  final source = StudioList({...l.data}..remove('customColumns'));
+  final defaults = {for (final c in source.columns) c['key']: c['width']};
+  final original = l.data['originalWidths'] as Map? ?? {};
+  final fields = [
+    for (final c in l.columns)
+      <String, dynamic>{
+        ...c,
+        'width': defaults[c['key']] ?? original[c['key']] ?? c['width']
+      }
+  ];
+  l.replaceColumns(fields);
+  l.data.remove('heights');
+}
+
+StudioList editorCopy(StudioList list) =>
+    StudioList(jsonDecode(jsonEncode(list.data)));

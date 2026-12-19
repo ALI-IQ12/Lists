@@ -180,6 +180,7 @@ const studioAppearanceKeys = {
   'watermark',
   'waterOpacity',
   'show-grid',
+  "waterPosition",
   'show-frame',
   'show-ornaments',
   'show-logo',

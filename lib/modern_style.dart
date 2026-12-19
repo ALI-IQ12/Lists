@@ -30,11 +30,235 @@ extension _ModernStyle on _ApprovedStudioState {
                 ]));
   }
 
+  Future<T?> editorDialog<T>(
+          String title, IconData icon, StatefulWidgetBuilder body,
+          {double height = .92}) =>
+      showDialog<T>(
+          context: context,
+          barrierColor: _brand.withValues(alpha: .52),
+          builder: (ctx) {
+            final phone = MediaQuery.sizeOf(ctx).width <= 780;
+            return Dialog(
+                alignment: phone ? Alignment.bottomCenter : Alignment.center,
+                insetPadding:
+                    phone ? EdgeInsets.zero : const EdgeInsets.all(18),
+                constraints: BoxConstraints(
+                    maxWidth: phone ? double.infinity : 780,
+                    maxHeight: MediaQuery.sizeOf(ctx).height * height),
+                clipBehavior: Clip.antiAlias,
+                backgroundColor: surface,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                    borderRadius: phone
+                        ? const BorderRadius.vertical(top: Radius.circular(20))
+                        : BorderRadius.circular(20)),
+                child: Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: Theme(
+                        data: _approvedTheme,
+                        child: Column(children: [
+                          Padding(
+                              padding: const EdgeInsets.fromLTRB(8, 10, 14, 10),
+                              child: Row(children: [
+                                Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                        color: const Color(0xffffefe4),
+                                        borderRadius:
+                                            BorderRadius.circular(12)),
+                                    child: Icon(icon,
+                                        color: const Color(0xffae4f17),
+                                        size: 22)),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                    child: label(title, size: 16, lines: 1)),
+                                mini('إغلاق النافذة', Icons.close,
+                                    () => Navigator.pop(ctx))
+                              ])),
+                          Divider(height: 1, color: homeLine),
+                          Expanded(child: StatefulBuilder(builder: body))
+                        ]))));
+          });
+  Widget editorSelector(
+          String title, String value, IconData icon, VoidCallback tap) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 11),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            label(title, size: 11.7, color: homeMuted),
+            const SizedBox(height: 5),
+            Material(
+                color: surface,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: homeLine)),
+                child: InkWell(
+                    onTap: tap,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                        height: 43,
+                        padding: const EdgeInsets.symmetric(horizontal: 9),
+                        child: Row(children: [
+                          Icon(icon, size: 18, color: focusInk),
+                          const SizedBox(width: 6),
+                          Expanded(child: label(value, lines: 1)),
+                          Icon(Icons.expand_more, size: 17, color: foreground)
+                        ]))))
+          ]));
+  Widget actionsBar(BuildContext ctx, String name, VoidCallback save) =>
+      Container(
+          decoration: BoxDecoration(
+              color: surface, border: Border(top: BorderSide(color: homeLine))),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: pair(
+              SizedBox(
+                  height: 41,
+                  child: tool(name, Icons.check, save, fill: _orange)),
+              SizedBox(
+                  height: 41,
+                  child: OutlinedButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      style: OutlinedButton.styleFrom(
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          side: BorderSide(color: homeLine)),
+                      child: label('إلغاء')))));
+
+  Widget livePreview(StudioList work, {String? selected}) {
+    final pages = work.pages(size, orientation, margins: margins),
+        p = pages[pageIndex.clamp(0, pages.length - 1)];
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      GestureDetector(
+          onTap: () => preview(pages, initialPage: p.index),
+          child: Container(
+              decoration: BoxDecoration(border: Border.all(color: homeLine)),
+              child: AspectRatio(
+                  aspectRatio: physicalPaperSize(p.v).aspectRatio,
+                  child: CustomPaint(
+                      painter: PaperPreviewPainter(p, widget.logo,
+                          stamp: widget.stamp,
+                          images: widget.images,
+                          selectedElement: selected))))),
+      _gap,
+      label('تتغيّر المعاينة مع كل تعديل',
+          size: 11, color: homeMuted, bold: false)
+    ]);
+  }
+
+  Widget colorField(BuildContext ctx, StateSetter refresh, Map values,
+      String key, String name, String fallback,
+      {VoidCallback? changed}) {
+    final value = values[key]?.toString() ?? fallback;
+    return Padding(
+        padding: const EdgeInsets.only(bottom: 10),
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          label(name, size: 11.5, color: homeMuted),
+          const SizedBox(height: 4),
+          InkWell(
+              onTap: () async {
+                final hex = await pickColor(name, value);
+                if (hex != null && ctx.mounted)
+                  refresh(() {
+                    if (hex.isEmpty) {
+                      values.remove(key);
+                    } else {
+                      values[key] = hex;
+                    }
+                    changed?.call();
+                  });
+              },
+              child: Container(
+                  height: 40,
+                  padding: const EdgeInsets.all(7),
+                  decoration: BoxDecoration(
+                      border: Border.all(color: homeLine),
+                      borderRadius: BorderRadius.circular(9)),
+                  child: DecoratedBox(
+                      decoration: BoxDecoration(
+                          color: sheetInk(value),
+                          border: Border.all(color: Colors.black26),
+                          borderRadius: BorderRadius.circular(3)))))
+        ]));
+  }
+
+  Widget selectSetting(
+      BuildContext ctx,
+      StateSetter refresh,
+      Map values,
+      String key,
+      String name,
+      Map<String, String> options,
+      String fallback,
+      IconData icon,
+      {ValueChanged<String>? changed}) {
+    final current = '${values[key] ?? fallback}';
+    return editorSelector(name, options[current] ?? options.values.first, icon,
+        () async {
+      final v = await menu(
+          name, [for (final e in options.entries) (e.key, e.value, icon)],
+          active: current);
+      if (v != null && ctx.mounted)
+        refresh(() {
+          values[key] = v;
+          changed?.call(v);
+        });
+    });
+  }
+
+  Widget entry(String labelText, String initial, ValueChanged<String> write,
+          {bool number = false, double min = -1000, double max = 1000}) =>
+      Padding(
+          padding: const EdgeInsets.only(bottom: 12, top: 4),
+          child: TextFormField(
+              initialValue: initial,
+              style: TextStyle(fontSize: 13, color: foreground),
+              keyboardType: number
+                  ? const TextInputType.numberWithOptions(
+                      decimal: true, signed: true)
+                  : TextInputType.text,
+              decoration: InputDecoration(
+                  labelText: labelText,
+                  filled: true,
+                  fillColor: surface,
+                  labelStyle: TextStyle(color: homeMuted, fontSize: 12),
+                  isDense: true,
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10))),
+              validator: number
+                  ? (v) {
+                      final n = _decimal(v ?? '');
+                      return n == null || !n.isFinite || n < min || n > max
+                          ? '$min – $max'
+                          : null;
+                    }
+                  : null,
+              onChanged: (v) {
+                final n = _decimal(v);
+                if (!number || n != null && n.isFinite && n >= min && n <= max)
+                  write(v);
+              }));
+  Widget checkSetting(String name, bool value, ValueChanged<bool> set) =>
+      CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: label(name, size: 12),
+          value: value,
+          onChanged: (v) => set(v == true));
+  static const alignments = {'right': 'يمين', 'middle': 'وسط', 'left': 'يسار'};
+  static const patterns = {
+    'solid': 'متصلة',
+    'dotted': 'منقطة',
+    'dashed': 'متقطعة',
+    'double': 'مزدوجة',
+    'none': 'إخفاء'
+  };
+
   Future<void> elementMenu(StudioList l) async {
-    final layout = PaperLayout(pagesFor(l).first);
     final key = await menu('عناصر الورقة', [
-      for (final k in layout.elements.keys)
-        (k, elementNames[k] ?? k, Icons.open_with),
+      for (final entry in elementNames.entries)
+        (entry.key, entry.value, Icons.open_with),
       ('reset', 'استعادة المواضع الأصلية', Icons.restart_alt)
     ]);
     if (!mounted || key == null) return;
@@ -48,308 +272,569 @@ extension _ModernStyle on _ApprovedStudioState {
 
   Future<void> editElement(StudioList l, String key) async {
     if (l.data['locked'] == true) return;
-    if (key == 'grade') {
-      await editList(l);
-      return;
-    }
-    if (key == 'stat5') {
-      notify('تُحسب نسبة النجاح من عدد الناجحين والممتحنين');
-      return;
-    }
-    if (key == 'logo') {
-      final value = await askNumber('الشعار', 'الحجم بالملّيمتر',
-          int.tryParse(l.appearance['logoSize'].toString()) ?? 16, 9, 30);
-      if (value != null && mounted)
-        await change(() => l.appearance['logoSize'] = '$value');
-      return;
-    }
-    final field = switch (key) {
-      'bism' => 'topText',
-      'schoolLabel' => 'schoolLabelText',
-      'subject' => 'title',
-      'teacher' when l.isPrimary => 'advisor',
-      _ => key.startsWith('stat') ? key.replaceFirst('stat', 'st') : key
-    };
-    final appearance =
-        key == 'bism' || key == 'schoolLabel' || key.startsWith('stat');
-    final initial = appearance
-        ? l.appearance[field]?.toString() ??
-            (key == 'bism'
-                ? 'بسم الله الرحمن الرحيم'
-                : key == 'schoolLabel'
-                    ? 'إدارة مدرسة'
-                    : '')
-        : l.text(field);
-    final out = await askText(
-        field == 'advisor' ? 'مرشد الصف' : elementNames[key] ?? key, initial,
-        required: field == 'title');
-    if (!mounted || out == null) return;
-    await change(() {
-      if (field == 'advisor') {
-        (draft['gradeAdvisors'] ??= <String, dynamic>{})[l.grade] = out;
-        for (final item
-            in lists.where((e) => e.grade == l.grade && e.isPrimary)) {
-          item.data['advisor'] = out;
-        }
-      } else if (appearance) {
-        l.appearance[field] = out;
-      } else {
-        l.data[field] = out;
-      }
-    });
-  }
-
-  Future<void> sheetStyles(StudioList l, {bool header = false}) async {
-    if (l.data['locked'] == true) return;
-    final appearance = Map<String, dynamic>.of(l.appearance);
-    final style = <String, dynamic>{...?l.data['layout'] as Map?};
-    final designs = {
-      for (final (i, d) in PaperDesignCatalog.all.indexed) '$i': d.name
-    };
+    final copy = editorCopy(l);
+    final a = copy.appearance, style = sheetLayout(copy);
+    final items = styleBucket(style, 'items');
+    final image = imageKeys.contains(key);
     final form = GlobalKey<FormState>();
-    final base =
-        PaperDesignCatalog.all.toList().indexWhere((d) => d.id == l.style);
-    final command = await studioDialog<String>(
-        builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
-              final copy = StudioList({
-                ...l.data,
-                'layout': style,
-                'paperAppearance': appearance,
-                if ((style['top'] != null || style['bottom'] != null) &&
-                    l.style.isEmpty)
-                  'paperStyle': 'style-01'
-              });
-              final page =
-                  copy.pages(size, orientation, margins: margins).first;
-              Widget palette(String key, String label, String fallback) =>
-                  OutlinedButton.icon(
-                      icon: Container(
-                          width: 14,
-                          height: 14,
-                          color: sheetInk(appearance[key] ?? fallback)),
-                      label: Text(label),
-                      onPressed: () async {
-                        final c = await pickColor(
-                            label, '${appearance[key] ?? fallback}');
-                        if (c != null && ctx.mounted)
-                          refresh(() => appearance[key] = c);
-                      });
-              return _StudioDialog(
-                  title: Text(header ? 'الترويسة والتذييل' : 'تخصيص الورقة'),
-                  content: Form(
-                      key: form,
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(
-                                      flex: 6,
-                                      child: Column(children: [
-                                        for (final (side, title) in [
-                                          ('top', 'الترويسة العلوية'),
-                                          ('bottom', 'الترويسة السفلية')
-                                        ]) ...[
-                                          _options(
-                                              title,
-                                              {'-1': 'حسب التصميم', ...designs},
-                                              '${style[side] ?? base}',
-                                              (v) => refresh(() {
-                                                    if (v == '-1') {
-                                                      style.remove(side);
-                                                    } else {
-                                                      style[side] =
-                                                          int.parse(v);
-                                                    }
-                                                  })),
-                                          _gap
-                                        ],
-                                        _quick('عناصر الورقة', Icons.open_with,
-                                            () {
-                                          if (form.currentState!.validate())
-                                            Navigator.pop(ctx, 'elements');
-                                        })
-                                      ])),
-                                  _space,
-                                  Expanded(
-                                      flex: 5,
-                                      child: AspectRatio(
-                                          aspectRatio: physicalPaperSize(page.v)
-                                              .aspectRatio,
-                                          child: CustomPaint(
-                                              painter: PaperPreviewPainter(
-                                                  page, widget.logo,
-                                                  stamp: widget.stamp))))
-                                ]),
-                            _gap,
-                            for (final (family, key, name, defaultSize) in [
-                              ('titleFamily', 'headerFont', 'خط العنوان', 13),
-                              (
-                                'headingFamily',
-                                'headingFont',
-                                'خط رؤوس الأعمدة',
-                                10
-                              ),
-                              (
-                                'bodyFamily',
-                                'cellFont',
-                                'خط الأسماء والحقول',
-                                11
-                              )
-                            ]) ...[
-                              Row(children: [
-                                Expanded(
-                                    flex: 3,
-                                    child: _options(
-                                        name,
-                                        _families,
-                                        style[family] ?? 'Noto',
-                                        (v) =>
-                                            refresh(() => style[family] = v))),
-                                _space,
-                                Expanded(
-                                    flex: 2,
-                                    child: _measure(
-                                        'الحجم',
-                                        '${appearance[key] ?? defaultSize}',
-                                        (v) => appearance[key] =
-                                            en(v).replaceAll('٫', '.'),
-                                        min: key == 'headerFont' ? 8 : 7,
-                                        max: key == 'headerFont' ? 20 : 18))
-                              ]),
-                              _gap
-                            ],
-                            pair(
-                                _measure(
-                                    'حدود الجدول',
-                                    '${appearance['lineWidth'] ?? .85}',
-                                    (s) => appearance['lineWidth'] =
-                                        en(s).replaceAll('٫', '.'),
-                                    min: .3,
-                                    max: 3),
-                                _measure(
-                                    'الإطار الخارجي',
-                                    '${appearance['frameWidth'] ?? 2}',
-                                    (s) => appearance['frameWidth'] =
-                                        en(s).replaceAll('٫', '.'),
-                                    min: .5,
-                                    max: 5)),
-                            _gap,
-                            Wrap(spacing: 5, children: [
-                              palette(
-                                  'rowColor', 'الصفوف المتناوبة', '#e5f4ee'),
-                              palette('borderColor', 'الحدود', '#143940'),
-                              palette('textColor', 'النص', '#143940'),
-                              palette('headingColor', 'رؤوس داكنة', '#143940')
-                            ]),
-                            const Divider(),
-                            _quick('الشعار والإحصائيات والتوقيعات',
-                                Icons.settings_outlined, () {
-                              if (form.currentState!.validate())
-                                Navigator.pop(ctx, 'more');
-                            }),
-                            _gap,
-                            _quick('حفظ ضمن تصاميمي', Icons.bookmark_border,
-                                () {
-                              if (form.currentState!.validate())
-                                Navigator.pop(ctx, 'save');
-                            })
-                          ])),
-                  actions: [
-                    TextButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: const Text('إلغاء')),
-                    FilledButton(
-                        onPressed: () {
-                          if (form.currentState!.validate())
-                            Navigator.pop(ctx, 'ok');
-                        },
-                        child: const Text('اعتماد التعديلات'))
-                  ]);
-            }));
-    if (command == null || !mounted) return;
-    await change(() {
-      l.data['paperAppearance'] = appearance;
-      if ((style['top'] != null || style['bottom'] != null) && l.style.isEmpty)
-        l.data['paperStyle'] = 'style-01';
-      l.data['layout'] = style;
+    var generation = 0;
+    final result = await editorDialog<String>(
+        elementNames[key]!, Icons.open_with, (ctx, refresh) {
+      final page = copy.pages(size, orientation, margins: margins).first;
+      final f = styleBucket(items, key);
+      final paper = paperSize(page.v);
+      final pos = (positionValue(page.v, page.t.id, key) ?? '0,0').split(',');
+      final section = footerKey(key) ? 'footer' : 'title';
+      Widget offset(bool horiz) {
+        final length = (horiz ? paper.width : paper.height) / mm;
+        final current = double.tryParse(horiz ? pos.first : pos.last) ?? 0;
+        return entry(
+            horiz ? 'أفقي (مم)' : 'رأسي (مم)',
+            (current * length).toStringAsFixed(2),
+            (v) => refresh(() {
+                  pos[horiz ? 0 : 1] = '${_decimal(v)! / length}';
+                  a.remove(positionKey(key, template: page.t.id));
+                  a[positionKey(key)] = pos.join(',');
+                }),
+            number: true,
+            min: -length.roundToDouble(),
+            max: length.roundToDouble());
+      }
+
+      final stat = key.startsWith('stat'), automatic = key == 'stat5';
+      final body =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!image) ...[
+          if (stat && !automatic)
+            entry('القيمة', a['st${key.substring(4)}'] ?? '',
+                (v) => refresh(() => a['st${key.substring(4)}'] = en(v))),
+          if (automatic)
+            label('${page.statistics.last} · تُحسب تلقائيًا', color: focusInk)
+          else if (!stat)
+            entry(
+                'النص المعروض في القائمة الحالية',
+                elementValue(page, key),
+                (v) => refresh(() {
+                      if (v.trim().isEmpty) {
+                        f.remove('text');
+                      } else {
+                        f['text'] = v;
+                      }
+                    })),
+        ] else if (key == 'stamp' && widget.stamp == null ||
+            key != 'logo' && key != 'stamp' && widget.images[key] == null)
+          label('أضف الصورة أولًا من هوية المدرسة', color: focusInk),
+        _gap,
+        label('الإزاحة الأفقية والرأسية', size: 12),
+        _gap,
+        pair(offset(true), offset(false)),
+        entry('نسبة الحجم ٪', '${f['scale'] ?? 100}',
+            (v) => refresh(() => f['scale'] = _decimal(v)),
+            number: true, min: 20, max: 350),
+        checkSetting('إخفاء العنصر', !visibleItem(page, key),
+            (v) => refresh(() => f['hidden'] = v)),
+        if (image)
+          entry('العتامة ٪', '${f['opacity'] ?? 100}',
+              (v) => refresh(() => f['opacity'] = _decimal(v)),
+              number: true, min: 0, max: 100)
+        else ...[
+          selectSetting(ctx, refresh, f, 'font', 'الخط', _families,
+              style['${section}Family'] ?? 'Noto', Icons.text_fields),
+          entry(
+              'حجم الخط',
+              (itemFont(page, key) / itemScale(page, key)).toStringAsFixed(1),
+              (v) => refresh(() => f['size'] = _decimal(v)),
+              number: true,
+              min: 5,
+              max: 60),
+          pair(
+              colorField(ctx, refresh, f, 'fg', 'لون النص',
+                  a['textColor'] ?? '#143940'),
+              colorField(ctx, refresh, f, 'bg', 'لون الخلفية', '#ffffff')),
+          selectSetting(
+              ctx,
+              refresh,
+              f,
+              'align',
+              'المحاذاة',
+              alignments,
+              style['${section}Align'] ??
+                  (leftLabels.containsKey(key) ||
+                          ['school', 'schoolLabel', 'director'].contains(key)
+                      ? 'right'
+                      : 'middle'),
+              Icons.format_align_center),
+          selectSetting(ctx, refresh, f, 'dir', 'اتجاه النص',
+              {'0': 'أفقي', '1': 'عمودي'}, '0', Icons.rotate_90_degrees_ccw,
+              changed: (v) => f['dir'] = int.parse(v)),
+          checkSetting('خط عريض', f['bold'] ?? style['${section}Bold'] ?? true,
+              (v) => refresh(() => f['bold'] = v))
+        ],
+        cmd(
+            'استعادة العنصر',
+            Icons.restore,
+            () => refresh(() {
+                  items.remove(key);
+                  a.remove(positionKey(key));
+                  a.remove(positionKey(key, template: page.t.id));
+                  generation++;
+                }))
+      ]);
+      return Column(children: [
+        Expanded(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Form(
+                    key: form,
+                    child: KeyedSubtree(
+                        key: ValueKey(generation),
+                        child: Column(children: [
+                          Center(
+                              child: SizedBox(
+                                  width: 150,
+                                  child: livePreview(copy, selected: key))),
+                          _gap,
+                          body
+                        ]))))),
+        actionsBar(ctx, 'تطبيق', () {
+          if (form.currentState!.validate()) Navigator.pop(ctx, 'ok');
+        })
+      ]);
     });
-    if (!mounted) return;
-    if (command == 'more') await openListEditor(l, initial: 3);
-    if (command == 'elements') await elementMenu(l);
-    if (command == 'save') await saveStyle(l);
+    if (result == 'ok' && mounted)
+      await change(() {
+        l.data['layout'] = style;
+        l.data['paperAppearance'] = a;
+      });
   }
 
+  Future<void> sheetStyles(StudioList l, {String? preset}) async {
+    if (l.data['locked'] == true) return;
+    if (PaperDesignCatalog.all.isEmpty) await _catalog;
+    if (!mounted) return;
+    final work = editorCopy(l);
+    if (preset != null) useStyle(work, draft['savedStyles'][preset]);
+    final designs = PaperDesignCatalog.all.toList();
+    final form = GlobalKey<FormState>();
+    var generation = 0, name = preset ?? '', scope = 'one';
+    final targets = <String>{};
+    final accepted =
+        await editorDialog<bool>('تخصيص الورقة', Icons.tune, (ctx, refresh) {
+      final a = work.appearance, s = sheetLayout(work);
+      final d = PaperDesignCatalog.find(work.style);
+      final base = designs.indexWhere((e) => e.id == work.style);
+      final grid = _hex(d?.grid ?? const Color(0xffbccdd4));
+      final school = _hex(d?.accent ?? _green);
+      void update(VoidCallback f) => refresh(f);
+      Widget select(String k, String label, Map<String, String> values,
+              String fallback, IconData icon) =>
+          selectSetting(ctx, refresh, s, k, label, values, fallback, icon);
+      Widget design(String k, String title, IconData icon) => selectSetting(
+              ctx,
+              refresh,
+              s,
+              k,
+              title,
+              {
+                '-1': 'حسب التصميم',
+                for (final (i, item) in designs.indexed) '$i': item.name
+              },
+              '$base',
+              icon, changed: (v) {
+            if (v == '-1') {
+              s.remove(k);
+            } else {
+              s[k] = int.parse(v);
+              if (work.style.isEmpty && k != 'head')
+                work.data['paperStyle'] = designs.first.id;
+              if (k == 'head') {
+                s.putIfAbsent('headMode', () => 'auto');
+                a.remove('headingColor');
+              }
+            }
+          });
+      Widget number(Map bucket, String key, String title, num fallback,
+              double min, double max) =>
+          entry(
+              title,
+              '${bucket[key] ?? fallback}',
+              (v) => update(() {
+                    final parsed = _decimal(v)!;
+                    bucket[key] =
+                        identical(bucket, a) ? parsed.toString() : parsed;
+                  }),
+              number: true,
+              min: min,
+              max: max);
+      final first =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        design('top', 'الترويسة العلوية', Icons.vertical_align_top),
+        design('bottom', 'الترويسة السفلية', Icons.vertical_align_bottom),
+        design('head', 'ألوان رؤوس الأعمدة', Icons.palette_outlined),
+        select(
+            'headMode',
+            'شكل رؤوس الأعمدة',
+            {
+              'auto': 'حسب التصميم',
+              'bold': 'داكن',
+              'soft': 'هادئ',
+              'duo': 'بلونين',
+              'plain': 'أبيض'
+            },
+            'bold',
+            Icons.table_chart_outlined),
+        pair(
+            colorField(
+                ctx, refresh, a, 'rowColor', 'الصفوف المتناوبة', '#f3f7f8'),
+            colorField(ctx, refresh, a, 'borderColor', 'لون الحدود', grid,
+                changed: () {
+              s.remove('innerColor');
+              s.remove('outerColor');
+            })),
+        select(
+            'stats',
+            'الإحصائيات السفلية',
+            {'bar': 'شريط متصل', 'round': 'خانات مستديرة', 'hide': 'إخفاء'},
+            work.data['stats'] == false ? 'hide' : 'bar',
+            Icons.bar_chart),
+        select(
+            'signature',
+            'مواضع التوقيع',
+            {
+              'right': 'المعلم يمينًا',
+              'left': 'المعلم يسارًا',
+              'hide': 'إخفاء التواقيع'
+            },
+            work.data['sign'] == false ? 'hide' : 'right',
+            Icons.draw_outlined)
+      ]);
+      final rest =
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        box(
+            ExpansionTile(
+                title: label('الحدود والخطوط والشعار', size: 14),
+                tilePadding: const EdgeInsets.symmetric(horizontal: 10),
+                childrenPadding: const EdgeInsets.symmetric(horizontal: 10),
+                initiallyExpanded: true,
+                maintainState: true,
+                children: [
+                  for (final (key, title, icon) in [
+                    ('inner', 'الحدود الداخلية', Icons.grid_on),
+                    ('outer', 'الحدود الخارجية', Icons.crop_square)
+                  ]) ...[
+                    pair(
+                        select(
+                            key,
+                            title,
+                            patterns,
+                            a['show-grid'] == 'off'
+                                ? 'none'
+                                : key == 'inner' && d?.dotted == true
+                                    ? 'dotted'
+                                    : 'solid',
+                            icon),
+                        number(
+                            s,
+                            '${key}Width',
+                            'السماكة',
+                            double.tryParse('${a['lineWidth']}') ?? .85,
+                            .2,
+                            4)),
+                    colorField(ctx, refresh, s, '${key}Color', 'لون $title',
+                        a['borderColor'] ?? grid),
+                  ],
+                  for (final (group, key, title, initial) in [
+                    ('title', 'headerFont', 'العنوان', 13),
+                    ('heading', 'headingFont', 'رؤوس الأعمدة', 10),
+                    ('body', 'cellFont', 'الأسماء والجدول', 11),
+                    ('footer', 'footerFont', 'التذييل', 12)
+                  ]) ...[
+                    const Divider(),
+                    pair(
+                        select('${group}Family', 'خط $title', _families, 'Noto',
+                            Icons.text_fields),
+                        number(
+                            a,
+                            key,
+                            'الحجم',
+                            initial,
+                            group == 'title' ? 8 : 7,
+                            group == 'title' ? 20 : 18)),
+                    pair(
+                        selectSetting(
+                            ctx,
+                            refresh,
+                            group == 'body' ? a : s,
+                            '${group}Align',
+                            'المحاذاة',
+                            {'auto': 'تلقائي', ...alignments},
+                            'auto',
+                            Icons.format_align_center),
+                        checkSetting(
+                            'خط عريض',
+                            group == 'body'
+                                ? a['bodyBold'] == 'on'
+                                : s['${group}Bold'] != false,
+                            (v) => update(() {
+                                  if (group == 'body') {
+                                    a['bodyBold'] = v ? 'on' : 'off';
+                                  } else {
+                                    s['${group}Bold'] = v;
+                                  }
+                                }))),
+                  ],
+                  pair(
+                      number(a, 'logoSize', 'حجم الشعار (مم)', 16, 9, 30),
+                      colorField(
+                          ctx, refresh, s, 'schoolColor', 'لون المدرسة', school,
+                          changed: () =>
+                              s['useSchool'] = s.containsKey('schoolColor'))),
+                  checkSetting(
+                      'استخدم لون المدرسة على التصميم',
+                      s['useSchool'] == true,
+                      (v) => update(() {
+                            s['useSchool'] = v;
+                            s.putIfAbsent('schoolColor', () => school);
+                          })),
+                  pair(
+                      colorField(
+                          ctx, refresh, a, 'textColor', 'لون النص', '#143940'),
+                      colorField(ctx, refresh, a, 'backgroundColor',
+                          'خلفية الورقة', '#ffffff')),
+                  pair(
+                      number(a, 'pad', 'الحاشية (مم)', 4, 2, 12),
+                      number(a, 'rowHeightScale', 'ارتفاع الصفوف ٪', 100, 40,
+                          100)),
+                  for (final (key, title) in [
+                    ('show-frame', 'إطار الورقة'),
+                    ('show-ornaments', 'الزخارف العلوية والسفلية'),
+                    ('show-logo', 'الشعار')
+                  ])
+                    checkSetting(title, a[key] != 'off',
+                        (v) => update(() => a[key] = v ? 'on' : 'off')),
+                  number(a, 'frameWidth', 'سماكة إطار الورقة', 2, .5, 5),
+                  entry('العلامة المائية', a['watermark'] ?? '',
+                      (v) => update(() => a['watermark'] = v)),
+                  number(
+                      a, 'waterOpacity', 'عتامة العلامة المائية ٪', 12, 2, 80),
+                  selectSetting(
+                      ctx,
+                      refresh,
+                      a,
+                      'waterPosition',
+                      'موضع العلامة المائية',
+                      {'center': 'الوسط', 'bottom': 'الأسفل'},
+                      'center',
+                      Icons.vertical_align_center)
+                ]),
+            pad: 0),
+        _gap,
+        entry('حفظ نسخة في «تصاميمي» (اختياري)', name, (v) => name = v.trim()),
+        if (preset == null) ...[
+          editorSelector(
+              'تطبيق التصميم على',
+              switch (scope) {
+                'all' => 'جميع قوائم الصف',
+                'some' => 'القائمة الحالية و${ar(targets.length)} من القوائم',
+                _ => 'القائمة الحالية'
+              },
+              Icons.copy, () async {
+            final result = await menu('تطبيق التصميم على', [
+              ('one', 'القائمة الحالية', Icons.description_outlined),
+              ('all', 'جميع قوائم الصف', Icons.school_outlined),
+              ('some', 'قوائم أختارها', Icons.checklist)
+            ]);
+            if (result == null || !ctx.mounted) return;
+            if (result == 'some') {
+              final selected = await chooseCopies(l, targets);
+              if (selected == null || !ctx.mounted) return;
+              targets
+                ..clear()
+                ..addAll(selected);
+            }
+            refresh(() => scope = result);
+          }),
+        ],
+        cmd(
+            'استعادة التصميم الافتراضي',
+            Icons.restore,
+            () => refresh(() {
+                  useStyle(work, {
+                    'paperStyle': '',
+                    'paperAppearance': <String, dynamic>{},
+                    'layout': <String, dynamic>{}
+                  });
+                  generation++;
+                })),
+        _gap
+      ]);
+      return Column(children: [
+        Expanded(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Form(
+                    key: form,
+                    child: KeyedSubtree(
+                        key: ValueKey(generation),
+                        child: Column(children: [
+                          Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: first),
+                                _space,
+                                Expanded(child: livePreview(work))
+                              ]),
+                          _gap,
+                          rest
+                        ]))))),
+        actionsBar(ctx, 'اعتماد التعديلات', () {
+          if (form.currentState!.validate()) Navigator.pop(ctx, true);
+        })
+      ]);
+    });
+    if (!mounted || accepted != true) return;
+    final saved = draft['savedStyles'] as Map? ?? {};
+    if (name.isEmpty && preset != null) name = preset;
+    if (name != preset &&
+        saved.containsKey(name) &&
+        !await confirm('استبدال التصميم المحفوظ «$name»؟')) return;
+    if (!mounted) return;
+    await change(() {
+      final config = visual(work);
+      if (preset == null) {
+        l.data['layout'] = work.data['layout'];
+        l.data['paperAppearance'] = work.appearance;
+        l.data['paperStyle'] = work.style;
+        for (final other
+            in lists.where((t) => t != l && t.data['locked'] != true)) {
+          if (scope == 'all' && other.grade == l.grade ||
+              scope == 'some' && targets.contains(other.id))
+            useStyle(other, config);
+        }
+      } else if (name != preset) {
+        saved.remove(preset);
+      }
+      if (name.isNotEmpty)
+        (draft['savedStyles'] ??= <String, dynamic>{})[name] = config;
+    });
+  }
+
+  bool visualKey(String key) =>
+      !RegExp(r'^st[0-5]$').hasMatch(key) &&
+      !['topText', 'schoolLabelText', 'watermark'].contains(key);
+  static const localLayout = {'row', 'col', 'cells', 'headers', 'items'};
   RecordData visual(StudioList l) {
     final layout = l.data['layout'] as Map? ?? {};
     return jsonDecode(jsonEncode({
       'paperStyle': l.style,
       'paperAppearance': {
         for (final e in l.appearance.entries)
-          if (!e.key.startsWith('st') &&
-              !['topText', 'schoolLabelText', 'watermark'].contains(e.key))
-            e.key: e.value
+          if (visualKey(e.key)) e.key: e.value
       },
       'layout': {
-        for (final key in [
-          'top',
-          'bottom',
-          'headingFamily',
-          'bodyFamily',
-          'titleFamily'
-        ])
-          key: layout[key]
+        for (final e in layout.entries)
+          if (!localLayout.contains(e.key)) e.key: e.value,
+        'items': {
+          for (final e in (layout['items'] as Map? ?? {}).entries)
+            e.key: ({...e.value as Map}..remove('text'))
+        }
       }
-    })) as RecordData;
+    }));
   }
 
-  void useStyle(StudioList target, RecordData config) {
-    target.data['paperStyle'] = config['paperStyle'];
-    target.appearance.removeWhere((k, v) =>
-        !k.startsWith('st') &&
-        !['topText', 'schoolLabelText', 'watermark'].contains(k));
-    target.appearance
-        .addAll(Map<String, dynamic>.from(config['paperAppearance']));
-    sheetLayout(target).addAll(config['layout']);
+  void useStyle(StudioList l, RecordData config) {
+    final style = Map<String, dynamic>.from(sheetLayout(l));
+    l.data['layout'] = style;
+    final source = jsonDecode(jsonEncode(config));
+    l.data['paperStyle'] = source['paperStyle'];
+    l.appearance
+      ..removeWhere((k, _) => visualKey(k))
+      ..addAll(Map<String, dynamic>.from(source['paperAppearance']));
+    final items = style['items'] as Map? ?? {};
+    final incoming = source['layout'] as Map;
+    final next = (incoming.remove('items') ?? <String, dynamic>{}) as Map;
+    for (final e in items.entries) {
+      if (e.value['text'] != null)
+        (next[e.key] ??= <String, dynamic>{})['text'] = e.value['text'];
+    }
+    style
+      ..removeWhere((k, _) => !localLayout.contains(k))
+      ..addAll(Map<String,dynamic>.from(incoming))
+      ..['items'] = next;
+  }
+
+  Future<Set<String>?> chooseCopies(StudioList l, Set<String> initial) {
+    final chosen = {...initial};
+    return editorDialog<Set<String>>(
+        'قوائم أختارها',
+        Icons.checklist,
+        (ctx, refresh) => Column(children: [
+              Expanded(
+                  child: ListView(children: [
+                for (final t
+                    in lists.where((t) => t != l && t.data['locked'] != true))
+                  checkSetting(
+                      '${t.grade} · ${t.title}',
+                      chosen.contains(t.id),
+                      (v) => refresh(() {
+                            if (v) {
+                              chosen.add(t.id);
+                            } else {
+                              chosen.remove(t.id);
+                            }
+                          }))
+              ])),
+              actionsBar(ctx, 'تطبيق', () => Navigator.pop(ctx, chosen))
+            ]));
   }
 
   Future<void> copyStyle(StudioList l) async {
     final targets = lists.where((t) => t != l && t.data['locked'] != true);
     final id = await menu('نسخ تصميم ${l.title}', [
       ('*', 'جميع قوائم الصف ${l.grade}', Icons.folder_open),
+      ('+', 'قوائم أختارها', Icons.checklist),
       for (final t in targets)
         (t.id, '${t.grade} · ${t.title}', Icons.description_outlined)
     ]);
     if (id == null || !mounted) return;
+    final selected = id == '+' ? await chooseCopies(l, {}) : {id};
+    if (!mounted || selected == null) return;
     final config = visual(l);
     await change(() {
-      for (final t in targets
-          .where((t) => id == '*' ? l.grade == t.grade : t.id == id)) {
+      for (final t in targets.where(
+          (t) => id == '*' ? t.grade == l.grade : selected.contains(t.id))) {
         useStyle(t, config);
       }
     });
-  }
-
-  Future<void> saveStyle(StudioList l) async {
-    final name = await askText('اسم التصميم', '', required: true);
-    if (name != null && mounted)
-      await change(() =>
-          (draft['savedStyles'] ??= <String, dynamic>{})[name] = visual(l));
   }
 
   Future<void> myStyles(StudioList l) async {
     final saved = draft['savedStyles'] as Map? ?? {};
     final item = await menu('تصاميمي', [
       ('', 'حفظ التصميم الحالي', Icons.add),
-      for (final name in saved.keys) ('$name', '$name', Icons.palette_outlined)
+      for (final n in saved.keys) ('$n', '$n', Icons.palette_outlined)
     ]);
     if (item == null || !mounted) return;
     if (item.isEmpty) {
-      await saveStyle(l);
-    } else {
-      await change(() => useStyle(l, saved[item]));
+      final name = await askText('اسم التصميم', '', required: true);
+      if (name == null || !mounted) return;
+      if (saved.containsKey(name) &&
+          !await confirm('استبدال التصميم المحفوظ «$name»؟')) return;
+      if (mounted)
+        await change(() =>
+            (draft['savedStyles'] ??= <String, dynamic>{})[name] = visual(l));
+      return;
     }
+    final op = await menu(item, [
+      ('apply', 'تطبيق', Icons.check),
+      ('edit', 'تعديل التصميم', Icons.tune),
+      ('delete', 'حذف', Icons.delete_outline)
+    ]);
+    if (!mounted) return;
+    if (op == 'apply') await change(() => useStyle(l, saved[item]));
+    if (op == 'edit') await sheetStyles(l, preset: item);
+    if (op == 'delete' && await confirm('حذف التصميم «$item»؟') && mounted)
+      await change(() => saved.remove(item));
   }
 
   List<String> issues(StudioList l) => [

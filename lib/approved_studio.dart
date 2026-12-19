@@ -199,6 +199,7 @@ class ApprovedStudio extends StatefulWidget {
     this.onPurge,
     this.onRestore,
     this.stamp,
+    this.images = const {},
     this.compactNavigation = false,
     this.revisions,
     this.restoreRevision,
@@ -215,6 +216,7 @@ class ApprovedStudio extends StatefulWidget {
   final Map<String, dynamic> draft;
   final ui.Image logo;
   final ui.Image? stamp;
+  final Map<String, ui.Image> images;
   final Future<void> Function(Map<String, dynamic>) onSave;
   final Future<bool> Function()? onBackup;
   final Future<void> Function(RecordData, String)? onPurge;
@@ -510,7 +512,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   }
 
   Future<Uint8List> makeStudioPdf(List<PaperPage> pages) =>
-      makePdf(pages, widget.logo, updateDocumentProgress, stamp: widget.stamp);
+      makePdf(pages, widget.logo, updateDocumentProgress,
+          stamp: widget.stamp, images: widget.images);
 
   String documentName(String title, String extension) {
     final safe = title.replaceAll(RegExp(r'[\\/:*?"<>|\x00-\x1f]'), ' ').trim();
@@ -590,7 +593,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
     await runDocumentJob('إعداد الملف', 'تعذّر حفظ الملف', () async {
       final bytes = word
           ? await makeEditableDocx(pages, widget.logo, updateDocumentProgress,
-              stamp: widget.stamp)
+              stamp: widget.stamp, images: widget.images)
           : await makeStudioPdf(pages);
       if (!mounted) return;
       final saved = await saveAppFile(
@@ -612,7 +615,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
                 initialPage: initialPage,
                 pages: pages,
                 logo: widget.logo,
-                stamp: widget.stamp)),
+                stamp: widget.stamp,
+                images: widget.images)),
       ));
 
   Widget action(String label, VoidCallback? callback,
@@ -877,8 +881,8 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
 
   Widget compactPaper(StudioList list, PaperPage page) =>
       LayoutBuilder(builder: (context, constraints) {
-        final painter =
-            PaperPreviewPainter(page, widget.logo, stamp: widget.stamp);
+        final painter = PaperPreviewPainter(page, widget.logo,
+            stamp: widget.stamp, images: widget.images);
         final ratio = painter.size.aspectRatio;
         final width = widget.compactNavigation
             ? math.min(constraints.maxWidth - 20, ratio > 1 ? 850.0 : 520.0)

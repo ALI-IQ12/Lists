@@ -333,9 +333,68 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  android_upgrade:
+    name: Verify package and upgrade Android 18.0.1 in place
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: qawaemi-android-signed
+      - name: Compare release certificates, package and version codes
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v18.0.1/Qawaemi-v18.0.1.apk -o previous.apk
+          echo 'a63f48f6f7455e2956f32f32b989dbaeeb36bca08775eaa2e657f1a6294c58b6  previous.apk' | sha256sum -c -
+          for apk in previous.apk signed.apk; do
+            "$tools/apksigner" verify --print-certs "$apk" > "$apk.certs"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $QAWAEMI_CERT_SHA256" "$apk.certs"
+            "$tools/aapt" dump badging "$apk" > "$apk.info"
+            grep "^package: name='com.school.qawaemi' " "$apk.info"
+          done
+          spec=$(awk '/^version:/{print $2}' pubspec.yaml)
+          grep -F "versionCode='${spec#*+}' versionName='${spec%+*}'" signed.apk.info
+          test "${spec#*+}" -gt 31
+      - name: Boot Android and install the update without uninstalling
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install 'emulator' "$image" >/dev/null
+          echo no | avdmanager create avd -n qawaemi -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd qawaemi -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device || { tail -60 emulator.log; exit 1; }
+          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          package=com.school.qawaemi
+          launch() {
+            adb shell am start -W -n "$package/com.school.exam_lists.MainActivity"
+            sleep 10
+            adb shell pidof "$package"
+            adb shell dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity).*com.school.qawaemi'
+          }
+          adb shell input keyevent 82
+          adb install previous.apk
+          launch
+          before=$(adb shell dumpsys package "$package" | grep 'firstInstallTime=')
+          adb shell am force-stop "$package"
+          adb install -r signed.apk
+          test "$before" = "$(adb shell dumpsys package "$package" | grep 'firstInstallTime=')"
+          launch
+          adb shell dumpsys package "$package" | grep -E 'versionCode=|versionName='
+
   release:
     name: Publish APK and EXE together
-    needs: [sign, windows]
+    needs: [sign, windows, android_upgrade]
     if: >-
       inputs.publish && !inputs.check_signing && needs.sign.result == 'success' &&
       github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
@@ -373,10 +432,21 @@ jobs:
           - **ويندوز 10 و11 بمعمارية x64** — شغّل \`$exe\` واتبع خطوات التثبيت.
           - **أندرويد** — افتح \`$apk\` على الهاتف.
 
+          **جديد المحرّر**
+
+          - تصفّح الورقة وكبّرها بإصبعين بأمان. استخدم «تعديل المقاسات» و«تحريك العناصر» ثم اعتمد التعديلات أو ألغها.
+          - خصّص الترويسة والتذييل ورؤوس الأعمدة بشكل مستقل. اختر من ٤٥ تصميمًا وخمسة أنماط للرؤوس، واضبط الخطوط والحدود والألوان والتواقيع.
+          - ابحث في عناصر الورقة، وعدّل النص المعروض دون تغيير سجل المدرسة. احفظ تصميمك أو انسخه إلى قوائم محددة.
+          - احتفظ بجداول Word قابلة للتحرير، واطبع من المعاينة نفسها.
+
+          إذا كنت تستخدم **18.0.1** ثبّت التحديث مباشرة فوقه. يُستحسن حفظ نسخة احتياطية لبيانات المدرسة قبل التحديث.
+
+          **لمن يستخدم إصدارًا أقدم من 18.0.1**
+
           منذ 18.0.1 تستخدم نسخة «قوائمي ١٨» على أندرويد معرّفًا ومفتاح توقيع جديدين لتعمل بجانب النسخة السابقة.
           لنقل البيانات افتح الإعدادات في التطبيق القديم واختر «تنزيل نسخة احتياطية». في التطبيق الجديد اختر «استعادة نسخة احتياطية» وحدد ملف JSON المحفوظ. احتفظ بالنسخة السابقة إلى أن تتحقق من بياناتك.
 
           [تفاصيل البناء](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           NOTES
           gh release create "$tag" "$apk" "$exe" --target "$GITHUB_SHA" \
-            --title "قوائمي $VERSION" --notes-file release.md
+            --title "قوائمي $VERSION" --notes-file release.md --latest

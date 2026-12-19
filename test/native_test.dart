@@ -759,7 +759,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: 'width $width tab $tab');
         if (tab == 3) expect(find.text('معرض التصاميم'), findsOneWidget);
-        if (tab == 2) expect(find.text('تخصيص الورقة'), findsOneWidget);
+        if (tab == 2) expect(find.text('تعديل المقاسات'), findsOneWidget);
         if (tab == 4) {
           expect(find.text('خارطة الجلوس'), findsOneWidget);
           expect(

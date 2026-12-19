@@ -3,7 +3,10 @@ part of 'approved_studio.dart';
 List<double> _distances(List<double> edges) =>
     [for (int i = 1; i < edges.length; i++) (edges[i] - edges[i - 1]).abs()];
 const _families = {
-  'Noto': 'نسخ · Noto',
+  'Noto': 'Noto Sans Arabic',
+  'Tajawal': 'Tajawal',
+  'IBMPlexSansArabic': 'IBM Plex Sans Arabic',
+  'Amiri': 'Amiri',
   'Cairo': 'القاهرة · Cairo',
   'serif': 'طباعي',
   'Roboto': 'Roboto'
@@ -27,26 +30,27 @@ const _colors = [
 
 extension _ModernCells on _ApprovedStudioState {
   Widget editorCanvas(
-      StudioList l, PaperPage page, bool locked, List<PaperPage> pages) {
+      StudioList l, PaperPage page, bool locked, List<PaperPage> pages,
+      {_Adjustment? session}) {
     final layout = PaperLayout(page), full = physicalPaperSize(page.v);
     final origin = Offset(margins.left * mm, margins.top * mm);
     final editable = !locked;
     return LayoutBuilder(builder: (ctx, space) {
-      final w =
-          math.min(math.max(1.0, space.maxWidth - 22), full.width) * paperZoom;
+      final w = math.min(math.max(1.0, space.maxWidth - 22), full.width);
       final scale = w / full.width, h = full.height * scale;
       Offset from(Offset p) => p / scale - origin;
       Rect to(Rect rect) =>
           (rect.shift(origin).topLeft * scale) & (rect.size * scale);
       final widths = _distances(layout.xs),
           heights = _distances(layout.rowEdges);
-      final mark = firstCell;
+      final mark = session == null ? firstCell : null;
       final markedHeader = mark != null && mark.row < 0
           ? page.t.cells
               .where((h) => h.x == mark.col && h.y == -1 - mark.row)
               .firstOrNull
           : null;
       void tap(Offset local) {
+        if (session != null) return;
         final p = from(local);
         if (!editable) {
           preview(pages, initialPage: pageIndex.clamp(0, pages.length - 1));
@@ -74,7 +78,8 @@ extension _ModernCells on _ApprovedStudioState {
           return;
         }
         for (final key in layout.elements.keys) {
-          if (layout.elementRect(key).contains(p)) {
+          if (elementVisible(page, key) &&
+              layout.elementRect(key).contains(p)) {
             editElement(l, key);
             return;
           }
@@ -87,9 +92,11 @@ extension _ModernCells on _ApprovedStudioState {
                 behavior: HitTestBehavior.opaque,
                 onTapUp: (d) => tap(d.localPosition),
                 child: CustomPaint(
-                    key: const ValueKey('approved-native-paper'),
+                    key: ValueKey(session == null
+                        ? 'approved-native-paper'
+                        : 'adjust-paper'),
                     painter: PaperPreviewPainter(page, widget.logo,
-                        stamp: widget.stamp)))),
+                        stamp: widget.stamp, images: widget.images)))),
         if (mark != null &&
             (markedHeader != null ||
                 (mark.row >= page.start &&
@@ -105,7 +112,7 @@ extension _ModernCells on _ApprovedStudioState {
                           color: const Color(0x44ffab72),
                           border: Border.all(color: _orange, width: 2))))),
       ];
-      if (editable && !picking && formatBrush == null) {
+      if (editable && session != null && session.element == null) {
         // Only the actual separators capture a drag. The sheet stays scrollable elsewhere.
         for (int i = 1; i < layout.xs.length - 1; i++) {
           final x = (layout.xs[i] + origin.dx) * scale;
@@ -122,7 +129,7 @@ extension _ModernCells on _ApprovedStudioState {
                   onTap: (pos) => tap(pos +
                       Offset(
                           x - bar / 2, (layout.ys.first + origin.dy) * scale)),
-                  done: (d) => change(
+                  done: (d) => session.mutate(
                       () => setWidths(l, resizePair(widths, i, -d / scale))))));
         }
         for (int i = 1; i < layout.rowEdges.length - 1; i++) {
@@ -139,23 +146,26 @@ extension _ModernCells on _ApprovedStudioState {
                   key: ValueKey('row-edge-$i'),
                   column: false,
                   onTap: (pos) => tap(pos + Offset(start, y - bar / 2)),
-                  done: (d) => change(() => setHeights(
+                  done: (d) => session.mutate(() => setHeights(
                       l, page.start, resizePair(heights, i, d / scale))))));
         }
-        for (final key in layout.elements.keys) {
-          if (!elementVisible(page, key)) continue;
+      }
+      if (editable && session != null && session.element != null) {
+        for (final key in [session.element!]) {
+          if (!layout.elements.containsKey(key) || !elementVisible(page, key))
+            continue;
           final rect = to(layout.elementRect(key));
           if (rect.isEmpty) continue;
           children.add(Positioned.fromRect(
               rect: rect,
               child: _MoveArea(
                   key: ValueKey('move-$key'),
-                  onTap: () => editElement(l, key),
+                  onTap: () {},
                   done: (delta) {
                     final shift = layout.elementRect(key).center -
                         layout.elements[key]!.center +
                         delta / scale;
-                    change(() => l.appearance[positionKey(key)] =
+                    session.mutate(() => l.appearance[positionKey(key)] =
                         '${(shift.dx / layout.size.width).clamp(-1, 1)},${(shift.dy / layout.size.height).clamp(-1, 1)}');
                   })));
         }
@@ -170,27 +180,23 @@ extension _ModernCells on _ApprovedStudioState {
           child: Stack(children: children));
       return ColoredBox(
           color: night ? background : const Color(0xffdfe8e6),
-          child: SingleChildScrollView(
-              key: PageStorageKey('canvas-${l.id}'),
-              primary: false,
-              child: SingleChildScrollView(
-                  key: PageStorageKey('paper-x-${l.id}'),
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                      width: math.max(w + 22, space.maxWidth),
-                      height: math.max(h + 22, space.maxHeight),
-                      child: Center(child: sheet)))));
+          child: _ZoomPaper(
+              key: ValueKey((l.id, page.start)),
+              zoom: session?.zoom ?? paperZoom,
+              onZoom: session?.onZoom ?? setZoom,
+              session: session,
+              child: SizedBox(
+                  width: space.maxWidth,
+                  height: math.max(h + 22, space.maxHeight),
+                  child: Center(child: sheet))));
     });
   }
 
   bool elementVisible(PaperPage p, String key) {
-    final group = switch (key) {
-      'bism' || 'logo' => 'header',
-      'teacher' || 'principal' => 'sign',
-      _ => key.startsWith('stat') ? 'stats' : 'metadata'
-    };
-    return p.v['show-$group'] != 'off' &&
-        (key != 'logo' || p.v['show-logo'] != 'off');
+    if (key == 'stamp' && widget.stamp == null) return false;
+    if (['teacherImage', 'managerImage'].contains(key) &&
+        widget.images[key] == null) return false;
+    return visibleItem(p, key);
   }
 
   Future<void> tapCell(StudioList l, PaperPage p, CellPoint point) async {
@@ -520,7 +526,14 @@ extension _ModernCells on _ApprovedStudioState {
       return OutlinedButton.icon(
           onPressed: () async {
             final out = await pickColor(title, _hex(c));
-            if (out != null && mounted) refresh(() => fmt[key] = out);
+            if (out != null && mounted)
+              refresh(() {
+                if (out.isEmpty) {
+                  fmt.remove(key);
+                } else {
+                  fmt[key] = out;
+                }
+              });
           },
           icon: Container(
               width: 17,
@@ -543,7 +556,7 @@ extension _ModernCells on _ApprovedStudioState {
               (s) => fmt['size'] = _decimal(s) ?? 11,
               min: 5, max: 42)),
       _gap,
-      if (!header) ...[
+      ...[
         pair(colorButton('fg', 'النص', '#143940'),
             colorButton('bg', 'الخلفية', '#ffffff')),
         _gap
@@ -568,45 +581,87 @@ extension _ModernCells on _ApprovedStudioState {
   }
 
   Future<String?> pickColor(String title, String initial) async {
-    var color = initial;
+    var hsv = HSVColor.fromColor(sheetInk(initial) ?? _green);
+    var generation = 0;
     final form = GlobalKey<FormState>();
-    return studioDialog<String>(
-        builder: (ctx) => _StudioDialog(
-                title: Text(title),
-                content: Form(
-                    key: form,
-                    child: Column(children: [
-                      Wrap(spacing: 8, runSpacing: 8, children: [
-                        for (final hex in _colors)
-                          InkWell(
-                              onTap: () => Navigator.pop(ctx, hex),
-                              child: Container(
-                                  width: 41,
-                                  height: 41,
-                                  decoration: BoxDecoration(
-                                      border: Border.all(color: _line),
-                                      borderRadius: BorderRadius.circular(11),
-                                      color: sheetInk(hex))))
-                      ]),
-                      _gap,
-                      TextFormField(
-                          initialValue: color,
-                          decoration:
-                              const InputDecoration(labelText: 'رمز اللون'),
-                          textDirection: TextDirection.ltr,
-                          onChanged: (s) => color = s.trim(),
-                          validator: (s) => sheetInk(s) == null
-                              ? 'أدخل رمز لون من ست خانات'
-                              : null)
-                    ])),
-                actions: [
-                  FilledButton(
-                      onPressed: () {
-                        if (form.currentState!.validate())
-                          Navigator.pop(ctx, _hex(sheetInk(color)!));
-                      },
-                      child: const Text('اعتماد اللون'))
-                ]));
+    final result = await studioDialog<String>(
+        builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+              void changeColor(HSVColor next) => refresh(() {
+                    hsv = next;
+                    generation++;
+                  });
+              return _StudioDialog(
+                  title: Text(title),
+                  content: Form(
+                      key: form,
+                      child: Column(children: [
+                        Container(
+                            height: 36,
+                            decoration: BoxDecoration(
+                                color: hsv.toColor(),
+                                borderRadius: BorderRadius.circular(9),
+                                border: Border.all(color: _line))),
+                        for (final (label, value, max, f) in [
+                          ('درجة اللون', hsv.hue, 360.0, hsv.withHue),
+                          ('التشبع', hsv.saturation, 1.0, hsv.withSaturation),
+                          ('السطوع', hsv.value, 1.0, hsv.withValue)
+                        ])
+                          Row(children: [
+                            Text(label),
+                            Expanded(
+                                child: Slider(
+                                    value: value,
+                                    max: max,
+                                    activeColor: hsv.toColor(),
+                                    onChanged: (v) => changeColor(f(v))))
+                          ]),
+                        Wrap(spacing: 6, runSpacing: 6, children: [
+                          for (final hex in _colors)
+                            InkWell(
+                                onTap: () => changeColor(
+                                    HSVColor.fromColor(sheetInk(hex)!)),
+                                child: Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                        color: sheetInk(hex),
+                                        border: Border.all(color: _line),
+                                        borderRadius:
+                                            BorderRadius.circular(7))))
+                        ]),
+                        _gap,
+                        TextFormField(
+                            key: ValueKey(generation),
+                            initialValue: _hex(hsv.toColor()),
+                            textDirection: TextDirection.ltr,
+                            decoration: const InputDecoration(
+                                labelText: 'رمز اللون HEX'),
+                            onChanged: (v) {
+                              final c = sheetInk(v.trim());
+                              if (c != null)
+                                refresh(() => hsv = HSVColor.fromColor(c));
+                            },
+                            validator: (s) => sheetInk(s?.trim()) == null
+                                ? 'أدخل رمز لون من ست خانات'
+                                : null),
+                        TextButton(
+                            onPressed: () => Navigator.pop(ctx, ''),
+                            child: const Text('استعادة اللون الافتراضي'))
+                      ])),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('إلغاء')),
+                    FilledButton(
+                        onPressed: () {
+                          if (form.currentState!.validate())
+                            Navigator.pop(ctx, _hex(hsv.toColor()));
+                        },
+                        child: const Text('اعتماد اللون'))
+                  ]);
+            }));
+
+    return result;
   }
 }
 
@@ -702,15 +757,14 @@ class _DragLineState extends State<_DragLine> {
                 col ? null : () => setState(() => distance = 0),
             onHorizontalDragCancel:
                 col ? () => setState(() => distance = 0) : null,
-            child: distance == 0
-                ? null
-                : Transform.translate(
-                    offset: Offset(col ? distance : 0, col ? 0 : distance),
-                    child: Center(
-                        child: Container(
-                            color: _orange,
-                            width: col ? 2 : null,
-                            height: col ? null : 2)))));
+            child: Transform.translate(
+                offset: Offset(col ? distance : 0, col ? 0 : distance),
+                child: Center(
+                    child: Container(
+                        color:
+                            distance == 0 ? const Color(0x99087766) : _orange,
+                        width: col ? 1.6 : null,
+                        height: col ? null : 1.6)))));
   }
 }
 
@@ -739,12 +793,243 @@ class _MoveState extends State<_MoveArea> {
             setState(() => delta = Offset.zero);
             if (d != Offset.zero) widget.done(d);
           },
-          child: delta == Offset.zero
-              ? null
-              : Transform.translate(
-                  offset: delta,
-                  child: Container(
-                      decoration: BoxDecoration(
-                          color: const Color(0x40ffb078),
-                          border: Border.all(color: _orange))))));
+          child: Transform.translate(
+              offset: delta,
+              child: Container(
+                  decoration: BoxDecoration(
+                      color: const Color(0x40ffb078),
+                      border: Border.all(color: _orange))))));
+}
+
+// Only an explicit adjustment route can construct drag recognizers. Its model
+// is detached from autosave, print, history and the shared pupils register.
+class _Adjustment {
+  String? element;
+  double zoom = 1;
+  bool multiTouch = false;
+  late ValueChanged<VoidCallback> update;
+  late ValueChanged<double> onZoom;
+  void mutate(VoidCallback action) {
+    if (!multiTouch) update(action);
+  }
+}
+
+class _ZoomPaper extends StatefulWidget {
+  const _ZoomPaper(
+      {super.key,
+      required this.zoom,
+      required this.onZoom,
+      required this.child,
+      this.session});
+  final double zoom;
+  final ValueChanged<double> onZoom;
+  final Widget child;
+  final _Adjustment? session;
+  @override
+  State<_ZoomPaper> createState() => _ZoomPaperState();
+}
+
+class _ZoomPaperState extends State<_ZoomPaper> {
+  final controller = TransformationController();
+  final pointers = <int>{};
+  @override
+  void initState() {
+    super.initState();
+    controller.value = Matrix4.diagonal3Values(widget.zoom, widget.zoom, 1);
+  }
+
+  @override
+  void didUpdateWidget(_ZoomPaper old) {
+    super.didUpdateWidget(old);
+    final actual = controller.value.entry(0, 0);
+    if ((actual - widget.zoom).abs() > .001) {
+      final center = (MediaQuery.sizeOf(context)).center(Offset.zero);
+      final where = controller.toScene(center);
+      final delta = center - where * widget.zoom;
+      controller.value = widget.zoom == 1
+          ? Matrix4.identity()
+          : (Matrix4.diagonal3Values(widget.zoom, widget.zoom, 1)
+            ..setTranslationRaw(delta.dx, delta.dy, 0));
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+      onPointerDown: (e) {
+        pointers.add(e.pointer);
+        widget.session?.multiTouch = pointers.length > 1;
+      },
+      onPointerUp: (e) => pointers.remove(e.pointer),
+      onPointerCancel: (e) => pointers.remove(e.pointer),
+      child: InteractiveViewer(
+          constrained: false,
+          minScale: .5,
+          maxScale: 4,
+          transformationController: controller,
+          boundaryMargin: const EdgeInsets.all(16),
+          onInteractionUpdate: (_) {
+            final z = controller.value.entry(0, 0);
+            if ((widget.zoom - z).abs() > .0001) widget.onZoom(z);
+          },
+          child: widget.child));
+}
+
+extension _Adjustments on _ApprovedStudioState {
+  Future<void> adjustPaper(StudioList original,
+      {bool move = false, String? selectedKey}) async {
+    if (original.data['locked'] == true) return;
+    final session = _Adjustment();
+    var work = editorCopy(original);
+    final history = <String>[], redo = <String>[];
+    final page =
+        pagesFor(original)[pageIndex.clamp(0, pagesFor(original).length - 1)];
+    final keys = {
+      for (final k in PaperLayout(page).elements.keys)
+        if (elementVisible(page, k)) k: elementNames[k] ?? k
+    };
+    if (move) {
+      if (keys.isEmpty) {
+        notify('لا توجد عناصر ظاهرة');
+        return;
+      }
+      session.element =
+          keys.containsKey(selectedKey) ? selectedKey : keys.keys.first;
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => Dialog.fullscreen(
+            backgroundColor: background,
+            child: SafeArea(child: StatefulBuilder(builder: (ctx, refresh) {
+              session.onZoom = (v) => refresh(() => session.zoom = v);
+              session.update = (f) => refresh(() {
+                    rememberChange(history, jsonEncode(work.data));
+                    redo.clear();
+                    f();
+                  });
+              void step(List<String> from, List<String> to) => refresh(() {
+                    rememberChange(to, jsonEncode(work.data));
+                    work = StudioList(jsonDecode(from.removeLast()));
+                  });
+              final pages = work.pages(size, orientation, margins: margins);
+              final current = pages[pageIndex.clamp(0, pages.length - 1)];
+              final k = session.element;
+              final layout = PaperLayout(current);
+              final off = k == null
+                  ? Offset.zero
+                  : layout.elementRect(k).center - layout.elements[k]!.center;
+              Future<void> number(bool x) async {
+                final v = await askText(
+                    x ? 'الإزاحة الأفقية (مم)' : 'الإزاحة الرأسية (مم)',
+                    ((x ? off.dx : off.dy) / mm).toStringAsFixed(2));
+                if (!ctx.mounted || v == null) return;
+                final n = _decimal(v);
+                if (n == null || !n.isFinite) return;
+                session.update(() => work.appearance[positionKey(k!)] =
+                    '${((x ? n * mm : off.dx) / layout.size.width).clamp(-1, 1)},${((x ? off.dy : n * mm) / layout.size.height).clamp(-1, 1)}');
+              }
+
+              return Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: Column(children: [
+                    Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Row(children: [
+                          Expanded(
+                              child: label(
+                                  move ? 'تحريك العناصر' : 'تعديل المقاسات',
+                                  size: 16,
+                                  lines: 1)),
+                          mini(
+                              'تراجع',
+                              Icons.undo,
+                              history.isEmpty
+                                  ? null
+                                  : () => step(history, redo)),
+                          mini('إعادة', Icons.redo,
+                              redo.isEmpty ? null : () => step(redo, history)),
+                          mini(
+                              'تكبير',
+                              Icons.zoom_in,
+                              () => session
+                                  .onZoom(math.min(4, session.zoom + .25))),
+                          mini(
+                              'تصغير',
+                              Icons.zoom_out,
+                              () => session
+                                  .onZoom(math.max(.5, session.zoom - .25))),
+                        ])),
+                    if (k != null)
+                      Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Row(children: [
+                            Expanded(
+                                child: _options('العنصر', keys, k,
+                                    (v) => refresh(() => session.element = v))),
+                            _space,
+                            mini('الإزاحة الأفقية', Icons.swap_horiz,
+                                () => number(true)),
+                            mini('الإزاحة الرأسية', Icons.swap_vert,
+                                () => number(false))
+                          ])),
+                    Padding(
+                        padding: const EdgeInsets.all(6),
+                        child: label(
+                            move
+                                ? 'اسحب العنصر المحدد أو أدخل الإزاحة بالملّيمتر'
+                                : 'اسحب الخطوط الخضراء لتعديل المقاسات',
+                            size: 12,
+                            color: focusInk)),
+                    Expanded(
+                        child: editorCanvas(work, current, false, pages,
+                            session: session)),
+                    TextButton.icon(
+                        icon: const Icon(Icons.restore),
+                        onPressed: () => session.update(() {
+                              if (k == null) {
+                                resetMeasures(work);
+                              } else {
+                                work.appearance[positionKey(k)] = '0,0';
+                              }
+                            }),
+                        label: Text(move
+                            ? 'استعادة الموضع الأصلي'
+                            : 'استعادة المقاسات الأصلية')),
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+                        child: Row(children: [
+                          Expanded(
+                              child: FilledButton(
+                                  onPressed: () => Navigator.pop(ctx, true),
+                                  child: const Text('اعتماد التعديلات'))),
+                          _space,
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text('إلغاء'))
+                        ]))
+                  ]));
+            }))));
+    if (!mounted || ok != true || history.isEmpty) return;
+    await change(() {
+      if (move) {
+        original.data['paperAppearance'] = work.appearance;
+      } else {
+        for (final key in ['customColumns', 'heights', 'originalWidths']) {
+          if (work.data.containsKey(key)) {
+            original.data[key] = work.data[key];
+          } else {
+            original.data.remove(key);
+          }
+        }
+      }
+      resetSelection();
+      table = false;
+    });
+  }
 }

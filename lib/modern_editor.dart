@@ -66,7 +66,11 @@ extension _ModernEditor on _ApprovedStudioState {
                     children: [
                       Icon(icon, size: 17, color: fg),
                       const SizedBox(width: 5),
-                      label(name, size: 12, lines: 1, color: fg)
+                      Flexible(
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child:
+                                  label(name, size: 12, lines: 1, color: fg)))
                     ]))));
   }
 
@@ -166,7 +170,7 @@ extension _ModernEditor on _ApprovedStudioState {
                   tool('الأساليب', Icons.tune,
                       locked ? null : () => sheetStyles(l)),
                   tool('الترويسة', Icons.vertical_align_top,
-                      locked ? null : () => sheetStyles(l, header: true)),
+                      locked ? null : () => elementMenu(l)),
                   tool('إضافة صف', Icons.table_rows_outlined,
                       locked ? null : () => addRows(l)),
                   tool('إضافة عمود', Icons.view_column_outlined,
@@ -174,12 +178,14 @@ extension _ModernEditor on _ApprovedStudioState {
                   tool('تحديد متعدد', Icons.select_all,
                       locked ? null : () => chooseRange(),
                       chosen: picking),
+                  tool('تعديل المقاسات', Icons.straighten,
+                      locked ? null : () => adjustPaper(l)),
+                  tool('تحريك العناصر', Icons.open_with,
+                      locked ? null : () => adjustPaper(l, move: true)),
                   tool('تراجع', Icons.undo,
                       backEdits.isEmpty ? null : () => stepHistory(false)),
                   tool('إعادة', Icons.redo,
                       forwardEdits.isEmpty ? null : () => stepHistory(true)),
-                  tool('تخصيص الورقة', Icons.settings_outlined,
-                      locked ? null : () => openListEditor(l, initial: 3)),
                   tool('الطباعة والهوامش', Icons.print_outlined,
                       () => updateView(() => showTools = !showTools))
                 ])
@@ -285,7 +291,7 @@ extension _ModernEditor on _ApprovedStudioState {
         child: Column(children: [
           top,
           const SizedBox(height: 8),
-          if (!wide && !focusMode) ...[strip, const SizedBox(height: 8)],
+          if (!focusMode) ...[strip, const SizedBox(height: 8)],
           if (showTools && !focusMode)
             ConstrainedBox(
                 constraints: BoxConstraints(
@@ -333,7 +339,7 @@ extension _ModernEditor on _ApprovedStudioState {
         _gap,
         cmd('إعدادات القائمة', Icons.settings_outlined, () => editList(l)),
         _gap,
-        cmd('تخصيص الورقة', Icons.tune, () => openListEditor(l, initial: 3)),
+        cmd('تخصيص الورقة', Icons.tune, () => sheetStyles(l)),
         _gap,
         cmd('تحديد متعدد', Icons.select_all, () => chooseRange(),
             active: picking),
@@ -369,7 +375,17 @@ extension _ModernEditor on _ApprovedStudioState {
         for (final (i, title) in ['الأنماط', 'الأساليب', 'الترويسة'].indexed)
           Expanded(
               child: InkWell(
-                  onTap: () => updateView(() => designTab = i),
+                  onTap: () {
+                    if (i == 0) {
+                      updateView(() => designTab = 0);
+                    } else if (enabled) {
+                      if (i == 1) {
+                        sheetStyles(l);
+                      } else {
+                        elementMenu(l);
+                      }
+                    }
+                  },
                   child: Container(
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(vertical: 8),
@@ -415,7 +431,8 @@ extension _ModernEditor on _ApprovedStudioState {
                                           cache: _designCache,
                                           painter: () => PaperPreviewPainter(
                                               designPage(l, d.id), widget.logo,
-                                              stamp: widget.stamp)))),
+                                              stamp: widget.stamp,
+                                              images: widget.images)))),
                               label(d.name, size: 10, lines: 1)
                             ])));
                   })
@@ -425,7 +442,7 @@ extension _ModernEditor on _ApprovedStudioState {
                         enabled ? () => sheetStyles(l) : null),
                     _gap,
                     cmd('الحدود والجدول', Icons.grid_on,
-                        enabled ? () => openListEditor(l, initial: 3) : null),
+                        enabled ? () => sheetStyles(l) : null),
                     _gap,
                     cmd('نسخ التصميم', Icons.copy,
                         enabled ? () => copyStyle(l) : null),
@@ -434,7 +451,7 @@ extension _ModernEditor on _ApprovedStudioState {
                         enabled ? () => myStyles(l) : null)
                   ] else ...[
                     cmd('أعلى الورقة وأسفلها', Icons.vertical_align_top,
-                        enabled ? () => sheetStyles(l, header: true) : null),
+                        enabled ? () => elementMenu(l) : null),
                     _gap,
                     cmd('بيانات الامتحان', Icons.folder_open, openExamFile),
                     _gap,
@@ -452,28 +469,96 @@ extension _ModernEditor on _ApprovedStudioState {
 
   Future<void> editorMenu(StudioList l) async {
     final locked = l.data['locked'] == true;
-    final action = await menu('القائمة الحالية', [
-      ('view', 'معاينة مكبّرة', Icons.visibility_outlined),
-      ('grade', 'الصف $grade', Icons.school_outlined),
-      if (!locked) ...[
-        ('settings', 'إعدادات القائمة', Icons.settings_outlined),
-        ('columns', 'الأعمدة والعناوين', Icons.view_column_outlined),
-        ('row', 'إضافة صف', Icons.table_rows_outlined),
-        ('col', 'إضافة عمود', Icons.view_column_outlined),
-        ('range', 'تحديد متعدد', Icons.select_all),
-        ('equal', 'توزيع الأعمدة بالتساوي', Icons.view_week_outlined),
-        ('style', 'تخصيص الورقة', Icons.tune),
-        ('move', 'عناصر الورقة', Icons.open_with),
-        ('save', 'تصاميمي', Icons.bookmark_border),
-        ('copy', 'نسخ التصميم', Icons.copy)
-      ],
-      ('check', 'تدقيق القائمة', Icons.checklist),
-      ('history', 'سجل التعديلات', Icons.history),
-      ('margins', 'الطباعة والهوامش', Icons.print_outlined),
-      ('center', 'مركز الطباعة', Icons.local_print_shop_outlined)
-    ]);
+    final action =
+        await editorDialog<String>('أدوات القائمة', Icons.tune, (ctx, refresh) {
+      VoidCallback open(String key) => () => Navigator.pop(ctx, key);
+      Widget button(String k, String name, IconData icon) =>
+          SizedBox(height: 38, child: tool(name, icon, open(k)));
+      return SingleChildScrollView(
+          padding: const EdgeInsets.all(14),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Expanded(child: label('القائمة الحالية', size: 16)),
+              mini('خيارات القائمة الحالية', Icons.more_horiz, open('options'))
+            ]),
+            _gap,
+            editorSelector('الصف', '$grade الابتدائي', Icons.school_outlined,
+                open('grade')),
+            editorSelector('المادة أو القائمة', l.title,
+                Icons.file_copy_outlined, open('list')),
+            Row(children: [
+              for (final (k, title, icon, flex) in [
+                ('names', 'الأسماء', Icons.people_outline, 3),
+                ('staff', 'المعلمون والمرشد', Icons.how_to_reg_outlined, 5),
+                ('exam', 'ملف الامتحان', Icons.folder_open, 4)
+              ])
+                Expanded(
+                    flex: flex,
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: button(k, title, icon))))
+            ]),
+            const Divider(height: 24),
+            if (!locked) ...[
+              label('أدوات التحرير', size: 16),
+              _gap,
+              pair(button('row', 'إضافة صف', Icons.table_rows_outlined),
+                  button('col', 'إضافة عمود', Icons.view_column_outlined)),
+              _gap,
+              pair(button('settings', 'الإعدادات', Icons.tune),
+                  button('style', 'التنسيق', Icons.palette_outlined)),
+              _gap,
+              pair(button('range', 'تحديد متعدد', Icons.select_all),
+                  button('equal', 'توزيع الأعمدة', Icons.view_week_outlined)),
+              const Divider(height: 24),
+            ],
+            for (final (key, name, icon) in [
+              ('check', 'تدقيق القائمة', Icons.checklist),
+              ('history', 'سجل التعديلات', Icons.history),
+              ('identity', 'هوية المدرسة', Icons.business_outlined),
+              if (!locked) ...[
+                ('copy', 'نسخ التصميم', Icons.copy),
+                ('save', 'تصاميمي', Icons.bookmark_border)
+              ],
+              ('center', 'مركز الطباعة', Icons.local_print_shop_outlined),
+              ('view', 'معاينة مكبّرة', Icons.visibility_outlined),
+              if (!locked) ...[
+                ('columns', 'الأعمدة والعناوين', Icons.view_column_outlined),
+                ('move', 'عناصر الورقة', Icons.open_with)
+              ],
+              ('margins', 'الطباعة والهوامش', Icons.print_outlined),
+            ])
+              ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+                  leading: Icon(icon, color: foreground, size: 21),
+                  title: label(name, size: 13),
+                  subtitle: key == 'check'
+                      ? label(
+                          '${ar(l.rows.length)} صفًا · ${ar(l.columns.length)} عمودًا',
+                          size: 11,
+                          color: homeMuted)
+                      : null,
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: open(key))
+          ]));
+    }, height: .82);
     if (!mounted) return;
     switch (action) {
+      case 'options':
+        await listOptions(l);
+      case 'list':
+        await pickList();
+      case 'names':
+        await switchTab(4);
+      case 'staff':
+        await staff(grade);
+      case 'exam':
+        await openExamFile();
+      case 'identity':
+        await identity();
       case 'view':
         preview(pagesFor(l));
       case 'grade':
@@ -491,7 +576,7 @@ extension _ModernEditor on _ApprovedStudioState {
       case 'equal':
         equalize(l);
       case 'style':
-        await openListEditor(l, initial: 3);
+        await sheetStyles(l);
       case 'move':
         await elementMenu(l);
       case 'save':
