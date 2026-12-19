@@ -376,17 +376,36 @@ jobs:
           sudo chown "$USER" /dev/kvm
           image='system-images;android-34;google_apis;x86_64'
           sdkmanager --install "$image" >/dev/null
-          echo no | avdmanager create avd --device pixel_6 -n qawaemi -k "$image" --force
-          "$ANDROID_HOME/emulator/emulator" -avd qawaemi -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
-          trap 'adb emu kill || true' EXIT
-          timeout 240 adb wait-for-device || { tail -60 emulator.log; exit 1; }
-          timeout 240 bash -c 'until adb shell getprop sys.boot_completed | grep -q 1; do sleep 2; done'
+          # Recent command-line tools can place AVD descriptors under
+          # XDG_CONFIG_HOME while the emulator still checks ~/.android/avd.
+          export ANDROID_USER_HOME="$HOME/.android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avd="$ANDROID_AVD_HOME/qawaemi.avd"
+          echo no | avdmanager create avd --name qawaemi --path "$avd" --package "$image" --force
+          test -s "$avd/config.ini"
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$avd" > "$ANDROID_AVD_HOME/qawaemi.ini"
+          emulator="$ANDROID_HOME/emulator/emulator"
+          "$emulator" -list-avds | tee available.txt
+          grep -Fx qawaemi available.txt
+          adb start-server
+          "$emulator" -avd qawaemi -no-window -no-snapshot -no-audio -no-boot-anim -camera-back none -gpu swiftshader > emulator.log 2>&1 &
+          emulator_pid=$!
+          trap 'tail -40 emulator.log; adb emu kill || true' EXIT
+          for n in {1..120}; do
+            kill -0 "$emulator_pid" || exit 1
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
           package=com.school.qawaemi
           launch() {
             adb shell am start -W -n "$package/com.school.exam_lists.MainActivity"
             sleep 10
             adb shell pidof "$package"
-            adb shell dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity).*com.school.qawaemi'
+            adb shell dumpsys activity activities > resumed.txt
+            adb shell dumpsys window >> resumed.txt
+            grep -E '(mResumedActivity|topResumedActivity|mCurrentFocus|mFocusedApp).*com.school.qawaemi' resumed.txt
           }
           adb shell input keyevent 82
           adb shell wm size 1080x2200
