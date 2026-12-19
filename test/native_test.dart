@@ -608,6 +608,110 @@ void main() {
     expect(savedPlan.pages.map((p) => p.sector), [1, 2]);
   });
 
+  testWidgets('fixed sector bar, RTL paging, zoom, jump and seat order',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 680);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final logo = (await tester.runAsync(() async {
+      await PaperDesignCatalog.load();
+      final r = ui.PictureRecorder();
+      ui.Canvas(r).drawColor(Colors.white, ui.BlendMode.src);
+      final pic = r.endRecording();
+      final img = await pic.toImage(12, 12);
+      pic.dispose();
+      return img;
+    }))!;
+    addTearDown(logo.dispose);
+    final draft = nativeDraft(previous());
+    draft['seating'] = {
+      'cols': 1,
+      'per': 2,
+      'sheetSize': 2,
+      'sector': 7,
+      'sheets': {
+        'class0': [
+          {'sector': 7},
+          {'sector': 21}
+        ]
+      }
+    };
+    RecordData? last;
+    await tester.pumpWidget(MaterialApp(
+        builder: (_, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+        home: ApprovedStudio(
+            draft: draft,
+            logo: logo,
+            compactNavigation: true,
+            onSave: (value) async {
+              last = jsonDecode(jsonEncode(value));
+            })));
+    await tester.pumpAndSettle();
+    Finder key(String k) => find.byKey(ValueKey(k));
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f.last);
+      await tester.pumpAndSettle();
+      await tester.tap(f.last);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('خارطة الجلوس'));
+    expect(find.text('القطاع ٧'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('sector-prev')).onPressed, isNull);
+    final fixed = tester.getCenter(key('sector-picker'));
+    await tap(key('sector-next'));
+    expect(find.text('القطاع ٢١'), findsOneWidget);
+    expect(find.text('الورقة ٢ من ٢'), findsOneWidget);
+    expect(tester.widget<FilledButton>(key('sector-next')).onPressed, isNull);
+    await tap(key('sector-picker'));
+    await tap(key('sector-choice-7'));
+    final normal = key('sector-normal-7');
+    expect(normal.hitTestable(), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(key('sector-picker')), fixed);
+    await tester.drag(normal, const Offset(120, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('القطاع ٢١'), findsOneWidget);
+    await tester.drag(key('sector-normal-21'), const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    await tap(find.byTooltip('تكبير'));
+    Finder slot(int i) => find.descendant(
+        of: find.byType(InteractiveViewer), matching: key('seat-$i'));
+    final gesture = await tester.startGesture(tester.getCenter(slot(0)));
+    await tester.pump(const Duration(milliseconds: 650));
+    await gesture.moveTo(tester.getCenter(slot(1)));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('قطاع رقم ٧'), findsOneWidget);
+    final stored = jsonEncode(last!['seating']);
+    expect(SeatingPlan(rolls(4), last!['seating']).pages.first.members,
+        ['0:1', '0:0']);
+    await tester.drag(find.byType(InteractiveViewer), const Offset(118, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('قطاع رقم ٢١'), findsOneWidget);
+    final viewer =
+        tester.widget<InteractiveViewer>(find.byType(InteractiveViewer));
+    viewer.transformationController!.value = Matrix4.diagonal3Values(2, 2, 1);
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(InteractiveViewer), const Offset(-110, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('قطاع رقم ٢١'), findsOneWidget);
+    await tap(key('sector-prev'));
+    expect(find.text('قطاع رقم ٧'), findsOneWidget);
+    await tap(key('sector-picker'));
+    await tap(key('sector-choice-21'));
+    Navigator.of(tester.element(find.byType(InteractiveViewer))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('القطاع ٢١'), findsOneWidget);
+    await tap(key('sector-prev'));
+    expect(find.text('إعادة ترتيب هذه الورقة تلقائيًا'), findsOneWidget);
+    expect(jsonEncode(last!['seating']), stored);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
       'compact native tabs are lazy, navigation does not write a draft and 1200 students stay scrollable',
       (tester) async {

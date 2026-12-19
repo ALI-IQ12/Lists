@@ -34,6 +34,7 @@ part 'modern_style.dart';
 part 'native_home.dart';
 part 'native_roster.dart';
 part 'native_seating.dart';
+part 'sector_pager.dart';
 part 'native_sectors.dart';
 part 'native_gallery.dart';
 part 'approved_studio_forms.dart';
@@ -235,10 +236,7 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   int tab = 0, category = -1;
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
-  bool focusMode = false,
-      directEdit = true,
-      picking = false,
-      restoringEdit = false;
+  bool focusMode = false, picking = false, restoringEdit = false;
   int designTab = 0;
   double paperZoom = 1;
   CellPoint? firstCell;

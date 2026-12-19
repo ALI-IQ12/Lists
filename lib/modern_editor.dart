@@ -130,17 +130,9 @@ extension _ModernEditor on _ApprovedStudioState {
       ],
       mini('وضع التركيز', focusMode ? Icons.fullscreen_exit : Icons.fullscreen,
           () => updateView(() => focusMode = !focusMode)),
-      if (!allGrade)
-        mini(
-            locked ? 'فتح القفل' : 'التحرير المباشر',
-            locked ? Icons.lock_outline : Icons.edit_outlined,
-            locked
-                ? () => change(() => l.data['locked'] = false)
-                : () => updateView(() {
-                      directEdit = !directEdit;
-                      resetSelection();
-                    }),
-            active: directEdit && !locked),
+      if (!allGrade && locked)
+        mini('فتح القفل', Icons.lock_outline,
+            () => change(() => l.data['locked'] = false)),
       FittedBox(
           fit: BoxFit.scaleDown,
           child: tool('طباعة', Icons.print_outlined,

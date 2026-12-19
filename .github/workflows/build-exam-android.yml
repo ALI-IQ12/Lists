@@ -5,7 +5,7 @@ on:
       publish:
         description: Publish both installers to GitHub Releases for a new app version
         type: boolean
-        default: true
+        default: false
 permissions:
   contents: read
 env:
@@ -17,9 +17,9 @@ jobs:
     timeout-minutes: 35
     steps:
       - name: Require main for published builds
-        if: inputs.publish && github.ref != 'refs/heads/main'
+        if: inputs.publish && (github.ref != 'refs/heads/main' || github.actor != github.repository_owner)
         run: |
-          echo "::error::Publish from main. For a test build, clear publish."
+          echo "::error::Only the repository owner can publish from main. For a test build, clear publish."
           exit 1
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -234,7 +234,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          : "${QAWAEMI_KEYSTORE_BASE64:?Configure the original Qawaemi release keystore in Actions secrets}"
+          : "${QAWAEMI_KEYSTORE_BASE64:?Configure the Qawaemi 18 release keystore in Actions secrets}"
           : "${QAWAEMI_KEYSTORE_PASSWORD:?Configure the release keystore password in Actions secrets}"
           key="$RUNNER_TEMP/qawaemi.p12"
           trap 'rm -f "$key"' EXIT
@@ -250,9 +250,9 @@ jobs:
           dir="$ANDROID_HOME/build-tools/36.0.0"
           "$dir/apksigner" verify --verbose --print-certs signed.apk | tee cert.txt
           actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
-          test "$actual" = "a1a1d21b537adf8b724acdb068e06bee64e1a20cf9b6887304c0140cf109c535"
+          test "$actual" = "db98641c59b5182a86d2071938259f91f2b7f152297fa56ab90c8f9a39a2acf6"
           "$dir/zipalign" -c -P 16 4 signed.apk
-          "$dir/aapt" dump badging signed.apk | grep "^package: name='com.school.exam_lists' "
+          "$dir/aapt" dump badging signed.apk | grep "^package: name='com.school.qawaemi' "
       - uses: actions/upload-artifact@v4
         with:
           name: qawaemi-android-signed
@@ -297,8 +297,8 @@ jobs:
           - **ويندوز 10 و11 بمعمارية x64** — شغّل \`$exe\` واتبع خطوات التثبيت.
           - **أندرويد** — افتح \`$apk\` على الهاتف.
 
-          منذ 17.3.0 تستخدم نسخة أندرويد مفتاح توقيع ثابتًا. يمكنك تثبيت التحديث فوق إصدار 17.3.0 أو أحدث.
-          إذا كنت تستخدم 17.2.0 أو أقدم، احفظ نسخة احتياطية من «ملف الامتحان» خارج التطبيق وتحقق من وجودها قبل إزالة التطبيق القديم. ثبّت الإصدار الجديد ثم اختر «الإعدادات» ← «استعادة نسخة احتياطية».
+          منذ 18.0.1 تستخدم نسخة «قوائمي ١٨» على أندرويد معرّفًا ومفتاح توقيع جديدين لتعمل بجانب النسخة السابقة.
+          لنقل البيانات افتح الإعدادات في التطبيق القديم واختر «تنزيل نسخة احتياطية». في التطبيق الجديد اختر «استعادة نسخة احتياطية» وحدد ملف JSON المحفوظ. احتفظ بالنسخة السابقة إلى أن تتحقق من بياناتك.
 
           [تفاصيل البناء](https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
           NOTES

@@ -40,6 +40,7 @@ class _SeatingScreen extends StatefulWidget {
 class _SeatingScreenState extends State<_SeatingScreen> {
   late SeatingPlan plan = widget.plan;
   int index = 0;
+  final paperAnchor = GlobalKey();
   bool busy = false;
   void update(VoidCallback edit) {
     setState(() {
@@ -162,6 +163,37 @@ class _SeatingScreenState extends State<_SeatingScreen> {
         }));
   }
 
+  void selectPage(int target, [StateSetter? refresh]) {
+    if (!mounted ||
+        busy ||
+        target == index ||
+        target < 0 ||
+        target >= plan.pages.length) return;
+    setState(() => index = target);
+    refresh?.call(() {});
+    final paper = paperAnchor.currentContext;
+    if (refresh == null && paper != null) {
+      Scrollable.ensureVisible(paper,
+          alignment: .5,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut);
+    }
+  }
+
+  Widget? pager([StateSetter? refresh]) => plan.pages.isEmpty
+      ? null
+      : AbsorbPointer(
+          absorbing: busy,
+          child:
+              _SectorPager(plan.pages, index, (i) => selectPage(i, refresh)));
+
+  Widget sheet([StateSetter? refresh]) => _SectorSurface(
+      key: ValueKey(
+          'sector-${refresh == null ? 'normal' : 'zoom'}-${plan.pages[index].sector}'),
+      zoom: refresh != null,
+      turn: (by) => selectPage(index + by, refresh),
+      child: seatingView(refresh));
+
   Future<void> zoom() => showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -174,9 +206,8 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                               Text('قطاع رقم ${ar(plan.pages[index].sector)}'),
                           backgroundColor: _dark,
                           foregroundColor: Colors.white),
-                      body: Center(
-                          child: InteractiveViewer(
-                              maxScale: 9, child: seatingView(refresh))))))));
+                      bottomNavigationBar: pager(refresh),
+                      body: SafeArea(child: Center(child: sheet(refresh))))))));
 
   Future<void> pick(int g) async {
     final possible = plan.available(g);
@@ -317,7 +348,7 @@ class _SeatingScreenState extends State<_SeatingScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = plan.pages;
-    final view = pages.isEmpty ? null : seatingView();
+    final view = pages.isEmpty ? null : sheet();
     return PopScope(
         canPop: !busy,
         child: Scaffold(
@@ -325,135 +356,142 @@ class _SeatingScreenState extends State<_SeatingScreen> {
                 title: const Text('خارطة الجلوس'),
                 backgroundColor: _brand,
                 foregroundColor: Colors.white),
+            bottomNavigationBar: pager(),
             body: SafeArea(
                 child: Center(
                     child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 790),
                         child: AbsorbPointer(
                             absorbing: busy,
-                            child: ListView(
+                            child: SingleChildScrollView(
                                 padding: const EdgeInsets.all(14),
-                                children: [
-                                  options(
-                                      'طريقة التوزيع',
-                                      [
-                                        (false, 'كل صف لوحده'),
-                                        (true, 'دمج الصفوف')
-                                      ],
-                                      plan.mixed,
-                                      (v) => plan.mixed = v),
-                                  Text('اختيار التلاميذ · ${ar(plan.total)}',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold)),
-                                  const SizedBox(height: 4),
-                                  for (var row = 0; row < 2; row++)
-                                    Row(children: [
-                                      for (var col = 0; col < 3; col++)
-                                        gradeButton(row * 3 + col)
-                                    ]),
-                                  _gap,
-                                  options(
-                                      'عدد الأعمدة',
-                                      [
-                                        (1, 'عمود واحد'),
-                                        (2, 'عمودان'),
-                                        (3, '٣ أعمدة'),
-                                        (4, '٤ أعمدة')
-                                      ],
-                                      plan.cols,
-                                      (v) => plan.cols = v),
-                                  options(
-                                      'في كل رحلة',
-                                      [(1, 'تلميذ واحد'), (2, 'تلميذان')],
-                                      plan.per,
-                                      (v) => plan.per = v),
-                                  options(
-                                      'اتجاه الورقة',
-                                      [(false, 'عمودي'), (true, 'أفقي')],
-                                      plan.landscape,
-                                      (v) => plan.landscape = v),
-                                  SwitchListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: const Text('السماح بمقاعد شاغرة'),
-                                      value: plan.allow,
-                                      onChanged: (v) =>
-                                          update(() => plan.allow = v)),
-                                  if (plan.error != null)
-                                    Text(plan.error!,
-                                        style: const TextStyle(
-                                            color: Color(0xff9d4820))),
-                                  if (plan.mixed &&
-                                      !plan.allow &&
-                                      plan.total > 0)
-                                    const Text(
-                                        'يتناوب التلاميذ من صفوف مختلفة ما أمكن، ثم يجلس الباقون واحدًا أسفل الآخر.',
-                                        style: TextStyle(
-                                            fontSize: 12, color: _muted)),
-                                  if (plan.vacant > 0)
-                                    Text('المقاعد الشاغرة ${ar(plan.vacant)}'),
-                                  if (view != null) ...[
-                                    FilledButton.icon(
-                                        onPressed: sectors,
-                                        icon: const Icon(Icons.edit_note),
-                                        label: const Text('القاعات والقطاعات')),
-                                    Row(children: [
-                                      IconButton(
-                                          onPressed: index > 0
-                                              ? () => setState(() => index--)
-                                              : null,
-                                          icon:
-                                              const Icon(Icons.chevron_right)),
-                                      Expanded(
-                                          child: Text(
-                                              'قطاع ${ar(pages[index].sector)} · ${ar(pages[index].count)} تلميذًا\nالورقة ${ar(index + 1)} من ${ar(pages.length)}',
-                                              textAlign: TextAlign.center)),
-                                      IconButton(
-                                          onPressed: index + 1 < pages.length
-                                              ? () => setState(() => index++)
-                                              : null,
-                                          icon: const Icon(Icons.chevron_left)),
-                                      IconButton(
-                                          tooltip: 'تكبير',
-                                          onPressed: zoom,
-                                          icon: const Icon(Icons.fullscreen))
-                                    ]),
-                                    const Text(
-                                        'اضغط مطوّلًا على بطاقة واسحبها إلى مقعد آخر لتبديل المكان.',
-                                        style: TextStyle(
-                                            fontSize: 12, color: _muted)),
-                                    const SizedBox(height: 6),
-                                    view,
-                                    if (plan.hasOrder(pages[index]))
-                                      TextButton.icon(
-                                          onPressed: () => rearrange(() =>
-                                              plan.resetOrder(pages[index])),
-                                          icon: const Icon(Icons.restart_alt),
-                                          label: const Text(
-                                              'إعادة ترتيب هذه الورقة تلقائيًا')),
-                                    _gap,
-                                    if (busy)
-                                      const LinearProgressIndicator()
-                                    else
-                                      Wrap(
-                                          spacing: 8,
-                                          alignment: WrapAlignment.center,
-                                          children: [
-                                            FilledButton.icon(
-                                                onPressed: () => output(true),
-                                                label: const Text('طباعة الكل'),
-                                                icon: const Icon(
-                                                    Icons.print_outlined)),
-                                            OutlinedButton(
-                                                onPressed: () => output(false),
-                                                child: const Text('حفظ PDF')),
-                                            if (pages.length > 1)
-                                              OutlinedButton(
-                                                  onPressed: () =>
-                                                      output(true, one: true),
-                                                  child: const Text(
-                                                      'طباعة الورقة الحالية'))
-                                          ]),
-                                  ]
-                                ])))))));
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      options(
+                                          'طريقة التوزيع',
+                                          [
+                                            (false, 'كل صف لوحده'),
+                                            (true, 'دمج الصفوف')
+                                          ],
+                                          plan.mixed,
+                                          (v) => plan.mixed = v),
+                                      Text(
+                                          'اختيار التلاميذ · ${ar(plan.total)}',
+                                          style: const TextStyle(
+                                              fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 4),
+                                      for (var row = 0; row < 2; row++)
+                                        Row(children: [
+                                          for (var col = 0; col < 3; col++)
+                                            gradeButton(row * 3 + col)
+                                        ]),
+                                      _gap,
+                                      options(
+                                          'عدد الأعمدة',
+                                          [
+                                            (1, 'عمود واحد'),
+                                            (2, 'عمودان'),
+                                            (3, '٣ أعمدة'),
+                                            (4, '٤ أعمدة')
+                                          ],
+                                          plan.cols,
+                                          (v) => plan.cols = v),
+                                      options(
+                                          'في كل رحلة',
+                                          [(1, 'تلميذ واحد'), (2, 'تلميذان')],
+                                          plan.per,
+                                          (v) => plan.per = v),
+                                      options(
+                                          'اتجاه الورقة',
+                                          [(false, 'عمودي'), (true, 'أفقي')],
+                                          plan.landscape,
+                                          (v) => plan.landscape = v),
+                                      SwitchListTile(
+                                          contentPadding: EdgeInsets.zero,
+                                          title:
+                                              const Text('السماح بمقاعد شاغرة'),
+                                          value: plan.allow,
+                                          onChanged: (v) =>
+                                              update(() => plan.allow = v)),
+                                      if (plan.error != null)
+                                        Text(plan.error!,
+                                            style: const TextStyle(
+                                                color: Color(0xff9d4820))),
+                                      if (plan.mixed &&
+                                          !plan.allow &&
+                                          plan.total > 0)
+                                        const Text(
+                                            'يتناوب التلاميذ من صفوف مختلفة ما أمكن، ثم يجلس الباقون واحدًا أسفل الآخر.',
+                                            style: TextStyle(
+                                                fontSize: 12, color: _muted)),
+                                      if (plan.vacant > 0)
+                                        Text(
+                                            'المقاعد الشاغرة ${ar(plan.vacant)}'),
+                                      if (view != null) ...[
+                                        FilledButton.icon(
+                                            onPressed: sectors,
+                                            icon: const Icon(Icons.edit_note),
+                                            label: const Text(
+                                                'القاعات والقطاعات')),
+                                        Row(children: [
+                                          Expanded(
+                                              child: Text(
+                                                  pages.length > 1
+                                                      ? 'اسحب الخريطة للتقليب. اضغط مطوّلًا على بطاقة واسحبها لتبديل المقعد.'
+                                                      : 'اضغط مطوّلًا على بطاقة واسحبها لتبديل المقعد.',
+                                                  style: const TextStyle(
+                                                      fontSize: 12,
+                                                      color: _muted))),
+                                          _space,
+                                          IconButton(
+                                              tooltip: 'تكبير',
+                                              onPressed: zoom,
+                                              icon:
+                                                  const Icon(Icons.fullscreen))
+                                        ]),
+                                        const SizedBox(height: 6),
+                                        KeyedSubtree(
+                                            key: paperAnchor, child: view),
+                                        if (plan.hasOrder(pages[index]))
+                                          TextButton.icon(
+                                              onPressed: () => rearrange(() =>
+                                                  plan.resetOrder(
+                                                      pages[index])),
+                                              icon:
+                                                  const Icon(Icons.restart_alt),
+                                              label: const Text(
+                                                  'إعادة ترتيب هذه الورقة تلقائيًا')),
+                                        _gap,
+                                        if (busy)
+                                          const LinearProgressIndicator()
+                                        else
+                                          Wrap(
+                                              spacing: 8,
+                                              alignment: WrapAlignment.center,
+                                              children: [
+                                                FilledButton.icon(
+                                                    onPressed: () =>
+                                                        output(true),
+                                                    label: const Text(
+                                                        'طباعة الكل'),
+                                                    icon: const Icon(
+                                                        Icons.print_outlined)),
+                                                OutlinedButton(
+                                                    onPressed: () =>
+                                                        output(false),
+                                                    child:
+                                                        const Text('حفظ PDF')),
+                                                if (pages.length > 1)
+                                                  OutlinedButton(
+                                                      onPressed: () => output(
+                                                          true,
+                                                          one: true),
+                                                      child: const Text(
+                                                          'طباعة الورقة الحالية'))
+                                              ]),
+                                      ]
+                                    ]))))))));
   }
 }

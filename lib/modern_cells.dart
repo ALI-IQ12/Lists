@@ -30,7 +30,7 @@ extension _ModernCells on _ApprovedStudioState {
       StudioList l, PaperPage page, bool locked, List<PaperPage> pages) {
     final layout = PaperLayout(page), full = physicalPaperSize(page.v);
     final origin = Offset(margins.left * mm, margins.top * mm);
-    final editable = !locked && (directEdit || picking || formatBrush != null);
+    final editable = !locked;
     return LayoutBuilder(builder: (ctx, space) {
       final w =
           math.min(math.max(1.0, space.maxWidth - 22), full.width) * paperZoom;

@@ -146,6 +146,10 @@ void main() {
 
     Future<void> button(String s) => tap(find.text(s));
     await tap(key('nav-2'));
+    expect(find.byTooltip('التحرير المباشر'), findsNothing);
+    expect(find.byIcon(Icons.edit_outlined), findsNothing);
+    expect(find.text('طباعة'), findsOneWidget);
+    expect(find.text('تحميل'), findsOneWidget);
     StudioList current() => StudioList(draft['lists'][0]);
     final paper = key('approved-native-paper');
     Future<void> cell(int row, int col) async {
