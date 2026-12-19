@@ -193,7 +193,8 @@ extension _ModernStyle on _ApprovedStudioState {
       String fallback,
       IconData icon,
       {ValueChanged<String>? changed}) {
-    final current = '${values[key] ?? fallback}';
+    final stored = '${values[key] ?? fallback}';
+    final current = options.containsKey(stored) ? stored : fallback;
     return editorSelector(name, options[current] ?? options.values.first, icon,
         () async {
       final v = await menu(
@@ -491,13 +492,20 @@ extension _ModernStyle on _ApprovedStudioState {
               s.remove('innerColor');
               s.remove('outerColor');
             })),
-        select(
+        selectSetting(
+            ctx,
+            refresh,
+            s,
             'stats',
             'الإحصائيات السفلية',
             {'bar': 'شريط متصل', 'round': 'خانات مستديرة', 'hide': 'إخفاء'},
             work.data['stats'] == false ? 'hide' : 'bar',
-            Icons.bar_chart),
-        select(
+            Icons.bar_chart,
+            changed: (v) => work.data['stats'] = v != 'hide'),
+        selectSetting(
+            ctx,
+            refresh,
+            s,
             'signature',
             'مواضع التوقيع',
             {
@@ -506,7 +514,8 @@ extension _ModernStyle on _ApprovedStudioState {
               'hide': 'إخفاء التواقيع'
             },
             work.data['sign'] == false ? 'hide' : 'right',
-            Icons.draw_outlined)
+            Icons.draw_outlined,
+            changed: (v) => work.data['sign'] = v != 'hide')
       ]);
       final rest =
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -602,9 +611,16 @@ extension _ModernStyle on _ApprovedStudioState {
                       colorField(ctx, refresh, a, 'backgroundColor',
                           'خلفية الورقة', '#ffffff')),
                   pair(
-                      number(a, 'pad', 'الحاشية (مم)', 4, 2, 12),
+                      number(a, 'pad', 'الحاشية (مم)',
+                          double.tryParse(work.text('margin')) ?? 4, 2, 12),
                       number(a, 'rowHeightScale', 'ارتفاع الصفوف ٪', 100, 40,
                           100)),
+                  for (final (key, title) in [
+                    ('header', 'الترويسة'),
+                    ('metadata', 'بيانات القائمة')
+                  ])
+                    checkSetting(title, work.data[key] != false,
+                        (v) => update(() => work.data[key] = v)),
                   for (final (key, title) in [
                     ('show-frame', 'إطار الورقة'),
                     ('show-ornaments', 'الزخارف العلوية والسفلية'),
@@ -661,6 +677,10 @@ extension _ModernStyle on _ApprovedStudioState {
             () => refresh(() {
                   useStyle(work, {
                     'paperStyle': '',
+                    'visible': {
+                      for (final k in ['header', 'metadata', 'stats', 'sign'])
+                        k: true
+                    },
                     'paperAppearance': <String, dynamic>{},
                     'layout': <String, dynamic>{}
                   });
@@ -703,6 +723,9 @@ extension _ModernStyle on _ApprovedStudioState {
       final config = visual(work);
       if (preset == null) {
         l.data['layout'] = work.data['layout'];
+        for (final k in ['header', 'metadata', 'stats', 'sign']) {
+          if (work.data.containsKey(k)) l.data[k] = work.data[k];
+        }
         l.data['paperAppearance'] = work.appearance;
         l.data['paperStyle'] = work.style;
         for (final other
@@ -727,6 +750,10 @@ extension _ModernStyle on _ApprovedStudioState {
     final layout = l.data['layout'] as Map? ?? {};
     return jsonDecode(jsonEncode({
       'paperStyle': l.style,
+      'visible': {
+        for (final k in ['header', 'metadata', 'sign', 'stats'])
+          k: l.data[k] != false
+      },
       'paperAppearance': {
         for (final e in l.appearance.entries)
           if (visualKey(e.key)) e.key: e.value
@@ -747,6 +774,9 @@ extension _ModernStyle on _ApprovedStudioState {
     l.data['layout'] = style;
     final source = jsonDecode(jsonEncode(config));
     l.data['paperStyle'] = source['paperStyle'];
+    for (final k in ['header', 'metadata', 'sign', 'stats']) {
+      if (source['visible']?[k] is bool) l.data[k] = source['visible'][k];
+    }
     l.appearance
       ..removeWhere((k, _) => visualKey(k))
       ..addAll(Map<String, dynamic>.from(source['paperAppearance']));
@@ -759,7 +789,7 @@ extension _ModernStyle on _ApprovedStudioState {
     }
     style
       ..removeWhere((k, _) => !localLayout.contains(k))
-      ..addAll(Map<String,dynamic>.from(incoming))
+      ..addAll(Map<String, dynamic>.from(incoming))
       ..['items'] = next;
   }
 

@@ -136,6 +136,13 @@ class _WordFile {
     final ink = _wordColor(v, 'textColor') ??
         _rgb(design?.ink ?? const ui.Color(0xff111111));
     final art = StringBuffer();
+    final background = sheetInk(v['backgroundColor']) ?? design?.paper;
+    if (background != null &&
+        background.a > 0 &&
+        _rgb(background) != 'FFFFFF') {
+      art.write(
+          '<w:r><w:pict><v:rect id="paper${++drawingId}" style="position:absolute;margin-left:0pt;margin-top:0pt;width:${width * .75}pt;height:${height * .75}pt;z-index:-251658240;mso-position-horizontal-relative:margin;mso-position-vertical-relative:margin" filled="t" fillcolor="#${_rgb(background)}" stroked="f"/></w:pict></w:r>');
+    }
     final ornaments = design != null && v['show-ornaments'] != 'off';
     if (ornaments) {
       final top = math.min(width * 154 / 790, layout.metadataTop - 2);
@@ -323,7 +330,7 @@ class _WordFile {
           : header
               ? headingSize
               : cellSize;
-      final stacked = vertical && RegExp(r'[ء-ي]').hasMatch(value);
+
       final height = header
           ? layout.ys[heading.y + heading.rs] - layout.ys[heading.y]
           : layout.rowRect(r, col).height;
@@ -332,6 +339,9 @@ class _WordFile {
       if ((header && heading.rs > 1) || bodyRows > 1)
         body.write('<w:vMerge w:val="${continued ? 'continue' : 'restart'}"/>');
       body.write(_shading(fill));
+      // Several Word readers rotate Arabic fragments separately inside
+      // merged vertical cells. Keep full Arabic words together in the grid.
+      final stacked = vertical && RegExp(r'[ء-ي]').hasMatch(value);
       if (vertical && !stacked)
         body.write(
             '<w:textDirection w:val="${heading?.dir == 'tbRl' ? 'tbRl' : 'btLr'}"/>');
@@ -348,7 +358,7 @@ class _WordFile {
       // Break long English captions inside their original cells, without
       // increasing the height of the table or changing the grading scheme.
       if (vertical &&
-          !stacked &&
+          heading?.translated == true &&
           value.length * headingSize * .36 > length - 4 &&
           value.contains(' ')) {
         final spaces = RegExp(' ').allMatches(value).map((m) => m.start);

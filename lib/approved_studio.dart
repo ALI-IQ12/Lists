@@ -239,7 +239,6 @@ class _ApprovedStudioState extends State<ApprovedStudio> {
   String query = '', filter = 'الكل', studentQuery = '', designQuery = '';
   bool showTools = false;
   bool focusMode = false, picking = false, restoringEdit = false;
-  int designTab = 0;
   double paperZoom = 1;
   CellPoint? firstCell;
   RecordData? formatBrush;

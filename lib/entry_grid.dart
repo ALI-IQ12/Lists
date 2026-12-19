@@ -92,10 +92,20 @@ class _EntryGridState extends State<_EntryGrid> {
     final width = widths.fold<double>(0, (a, b) => a + b);
     Widget tile(int r, int c) {
       final head = r < 0, point = (row: r, col: c), editing = active == point;
-      final format = head ? const {} : p.cellStyle(r, c);
+      final heading = head
+          ? p.t.cells.lastWhere((cell) => cell.x <= c && c < cell.x + cell.span)
+          : null;
+      final tone = heading == null
+          ? null
+          : headingTone(
+              p, PaperDesignCatalog.find(paperDesignId(p.v, p.t)), heading);
+      final format =
+          heading != null ? headerFormat(p, heading) : p.cellStyle(r, c);
       final style = TextStyle(
           fontSize: 12,
-          color: head ? Colors.white : sheetInk(format['fg']) ?? _ink,
+          color: tone?.ink ?? sheetInk(format['fg']) ?? _ink,
+          fontFamily: sheetFont(format['font'] ??
+              paperStyle(p)[head ? 'headingFamily' : 'bodyFamily']),
           fontWeight: head || format['bold'] == true
               ? FontWeight.w800
               : FontWeight.w500);
@@ -104,7 +114,7 @@ class _EntryGridState extends State<_EntryGrid> {
           height: 44,
           child: Material(
               color: head
-                  ? _brand
+                  ? tone!.fill
                   : sheetInk(format['bg']) ?? (r.isEven ? Colors.white : _mint),
               child: InkWell(
                   onLongPress: head || locked || editing

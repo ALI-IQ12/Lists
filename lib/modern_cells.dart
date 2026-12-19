@@ -165,8 +165,12 @@ extension _ModernCells on _ApprovedStudioState {
                     final shift = layout.elementRect(key).center -
                         layout.elements[key]!.center +
                         delta / scale;
-                    session.mutate(() => l.appearance[positionKey(key)] =
-                        '${(shift.dx / layout.size.width).clamp(-1, 1)},${(shift.dy / layout.size.height).clamp(-1, 1)}');
+                    session.mutate(() {
+                      l.appearance
+                          .remove(positionKey(key, template: page.t.id));
+                      l.appearance[positionKey(key)] =
+                          '${(shift.dx / layout.size.width).clamp(-1, 1)},${(shift.dy / layout.size.height).clamp(-1, 1)}';
+                    });
                   })));
         }
       }
@@ -182,6 +186,7 @@ extension _ModernCells on _ApprovedStudioState {
           color: night ? background : const Color(0xffdfe8e6),
           child: _ZoomPaper(
               key: ValueKey((l.id, page.start)),
+              viewport: space.biggest,
               zoom: session?.zoom ?? paperZoom,
               onZoom: session?.onZoom ?? setZoom,
               session: session,
@@ -459,7 +464,7 @@ extension _ModernCells on _ApprovedStudioState {
                                 () => Navigator.pop(ctx, 'insert'))
                           ]),
                           _gap,
-                          formatControls(fmt, refresh, header: true),
+                          formatControls(fmt, refresh),
                           _gap,
                           if (c.span == 1)
                             _measure('عرض العمود', width, (s) => width = s),
@@ -518,8 +523,7 @@ extension _ModernCells on _ApprovedStudioState {
     }
   }
 
-  Widget formatControls(RecordData fmt, StateSetter refresh,
-      {bool header = false}) {
+  Widget formatControls(RecordData fmt, StateSetter refresh) {
     final font = fmt['font'].toString();
     Widget colorButton(String key, String title, String fallback) {
       final c = sheetInk(fmt[key] ?? fallback) ?? Colors.white;
@@ -817,10 +821,12 @@ class _Adjustment {
 class _ZoomPaper extends StatefulWidget {
   const _ZoomPaper(
       {super.key,
+      required this.viewport,
       required this.zoom,
       required this.onZoom,
       required this.child,
       this.session});
+  final Size viewport;
   final double zoom;
   final ValueChanged<double> onZoom;
   final Widget child;
@@ -843,7 +849,7 @@ class _ZoomPaperState extends State<_ZoomPaper> {
     super.didUpdateWidget(old);
     final actual = controller.value.entry(0, 0);
     if ((actual - widget.zoom).abs() > .001) {
-      final center = (MediaQuery.sizeOf(context)).center(Offset.zero);
+      final center = widget.viewport.center(Offset.zero);
       final where = controller.toScene(center);
       final delta = center - where * widget.zoom;
       controller.value = widget.zoom == 1
@@ -872,7 +878,9 @@ class _ZoomPaperState extends State<_ZoomPaper> {
           minScale: .5,
           maxScale: 4,
           transformationController: controller,
-          boundaryMargin: const EdgeInsets.all(16),
+          boundaryMargin: EdgeInsets.symmetric(
+              horizontal: widget.viewport.width * .5,
+              vertical: widget.viewport.height * .5),
           onInteractionUpdate: (_) {
             final z = controller.value.entry(0, 0);
             if ((widget.zoom - z).abs() > .0001) widget.onZoom(z);
@@ -904,122 +912,135 @@ extension _Adjustments on _ApprovedStudioState {
     final ok = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => Dialog.fullscreen(
-            backgroundColor: background,
-            child: SafeArea(child: StatefulBuilder(builder: (ctx, refresh) {
-              session.onZoom = (v) => refresh(() => session.zoom = v);
-              session.update = (f) => refresh(() {
-                    rememberChange(history, jsonEncode(work.data));
-                    redo.clear();
-                    f();
-                  });
-              void step(List<String> from, List<String> to) => refresh(() {
-                    rememberChange(to, jsonEncode(work.data));
-                    work = StudioList(jsonDecode(from.removeLast()));
-                  });
-              final pages = work.pages(size, orientation, margins: margins);
-              final current = pages[pageIndex.clamp(0, pages.length - 1)];
-              final k = session.element;
-              final layout = PaperLayout(current);
-              final off = k == null
-                  ? Offset.zero
-                  : layout.elementRect(k).center - layout.elements[k]!.center;
-              Future<void> number(bool x) async {
-                final v = await askText(
-                    x ? 'الإزاحة الأفقية (مم)' : 'الإزاحة الرأسية (مم)',
-                    ((x ? off.dx : off.dy) / mm).toStringAsFixed(2));
-                if (!ctx.mounted || v == null) return;
-                final n = _decimal(v);
-                if (n == null || !n.isFinite) return;
-                session.update(() => work.appearance[positionKey(k!)] =
-                    '${((x ? n * mm : off.dx) / layout.size.width).clamp(-1, 1)},${((x ? off.dy : n * mm) / layout.size.height).clamp(-1, 1)}');
-              }
+        builder: (ctx) => Theme(
+            data: _approvedTheme,
+            child: Dialog.fullscreen(
+                backgroundColor: background,
+                child: SafeArea(child: StatefulBuilder(builder: (ctx, refresh) {
+                  session.onZoom = (v) => refresh(() => session.zoom = v);
+                  session.update = (f) => refresh(() {
+                        final before = jsonEncode(work.data);
+                        f();
+                        if (before == jsonEncode(work.data)) return;
+                        rememberChange(history, before);
+                        redo.clear();
+                      });
+                  void step(List<String> from, List<String> to) => refresh(() {
+                        rememberChange(to, jsonEncode(work.data));
+                        work = StudioList(jsonDecode(from.removeLast()));
+                      });
+                  final pages = work.pages(size, orientation, margins: margins);
+                  final current = pages[pageIndex.clamp(0, pages.length - 1)];
+                  final k = session.element;
+                  final layout = PaperLayout(current);
+                  final off = k == null
+                      ? Offset.zero
+                      : layout.elementRect(k).center -
+                          layout.elements[k]!.center;
+                  Future<void> number(bool x) async {
+                    final v = await askText(
+                        x ? 'الإزاحة الأفقية (مم)' : 'الإزاحة الرأسية (مم)',
+                        ((x ? off.dx : off.dy) / mm).toStringAsFixed(2));
+                    if (!ctx.mounted || v == null) return;
+                    final n = _decimal(v);
+                    if (n == null || !n.isFinite) return;
+                    session.update(() {
+                      work.appearance
+                          .remove(positionKey(k!, template: page.t.id));
+                      work.appearance[positionKey(k)] =
+                          '${((x ? n * mm : off.dx) / layout.size.width).clamp(-1, 1)},${((x ? off.dy : n * mm) / layout.size.height).clamp(-1, 1)}';
+                    });
+                  }
 
-              return Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: Column(children: [
-                    Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Row(children: [
-                          Expanded(
-                              child: label(
-                                  move ? 'تحريك العناصر' : 'تعديل المقاسات',
-                                  size: 16,
-                                  lines: 1)),
-                          mini(
-                              'تراجع',
-                              Icons.undo,
-                              history.isEmpty
-                                  ? null
-                                  : () => step(history, redo)),
-                          mini('إعادة', Icons.redo,
-                              redo.isEmpty ? null : () => step(redo, history)),
-                          mini(
-                              'تكبير',
-                              Icons.zoom_in,
-                              () => session
-                                  .onZoom(math.min(4, session.zoom + .25))),
-                          mini(
-                              'تصغير',
-                              Icons.zoom_out,
-                              () => session
-                                  .onZoom(math.max(.5, session.zoom - .25))),
-                        ])),
-                    if (k != null)
-                      Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          child: Row(children: [
-                            Expanded(
-                                child: _options('العنصر', keys, k,
-                                    (v) => refresh(() => session.element = v))),
-                            _space,
-                            mini('الإزاحة الأفقية', Icons.swap_horiz,
-                                () => number(true)),
-                            mini('الإزاحة الرأسية', Icons.swap_vert,
-                                () => number(false))
-                          ])),
-                    Padding(
-                        padding: const EdgeInsets.all(6),
-                        child: label(
-                            move
-                                ? 'اسحب العنصر المحدد أو أدخل الإزاحة بالملّيمتر'
-                                : 'اسحب الخطوط الخضراء لتعديل المقاسات',
-                            size: 12,
-                            color: focusInk)),
-                    Expanded(
-                        child: editorCanvas(work, current, false, pages,
-                            session: session)),
-                    TextButton.icon(
-                        icon: const Icon(Icons.restore),
-                        onPressed: () => session.update(() {
-                              if (k == null) {
-                                resetMeasures(work);
-                              } else {
-                                work.appearance[positionKey(k)] = '0,0';
-                              }
-                            }),
-                        label: Text(move
-                            ? 'استعادة الموضع الأصلي'
-                            : 'استعادة المقاسات الأصلية')),
-                    Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                        child: Row(children: [
-                          Expanded(
-                              child: FilledButton(
-                                  onPressed: () => Navigator.pop(ctx, true),
-                                  child: const Text('اعتماد التعديلات'))),
-                          _space,
-                          TextButton(
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text('إلغاء'))
-                        ]))
-                  ]));
-            }))));
+                  return Directionality(
+                      textDirection: TextDirection.rtl,
+                      child: Column(children: [
+                        Padding(
+                            padding: const EdgeInsets.all(8),
+                            child: Row(children: [
+                              Expanded(
+                                  child: label(
+                                      move ? 'تحريك العناصر' : 'تعديل المقاسات',
+                                      size: 16,
+                                      lines: 1)),
+                              mini(
+                                  'تراجع',
+                                  Icons.undo,
+                                  history.isEmpty
+                                      ? null
+                                      : () => step(history, redo)),
+                              mini(
+                                  'إعادة',
+                                  Icons.redo,
+                                  redo.isEmpty
+                                      ? null
+                                      : () => step(redo, history)),
+                              mini(
+                                  'تكبير',
+                                  Icons.zoom_in,
+                                  () => session
+                                      .onZoom(math.min(4, session.zoom + .25))),
+                              mini(
+                                  'تصغير',
+                                  Icons.zoom_out,
+                                  () => session.onZoom(
+                                      math.max(.5, session.zoom - .25))),
+                            ])),
+                        if (k != null)
+                          Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 10),
+                              child: Row(children: [
+                                Expanded(
+                                    child: _options(
+                                        'العنصر',
+                                        keys,
+                                        k,
+                                        (v) => refresh(
+                                            () => session.element = v))),
+                                _space,
+                                mini('الإزاحة الأفقية', Icons.swap_horiz,
+                                    () => number(true)),
+                                mini('الإزاحة الرأسية', Icons.swap_vert,
+                                    () => number(false))
+                              ])),
+                        Padding(
+                            padding: const EdgeInsets.all(6),
+                            child: label(
+                                move
+                                    ? 'اسحب العنصر المحدد أو أدخل الإزاحة بالملّيمتر'
+                                    : 'اسحب الخطوط الخضراء لتعديل المقاسات',
+                                size: 12,
+                                color: focusInk)),
+                        Expanded(
+                            child: editorCanvas(work, current, false, pages,
+                                session: session)),
+                        TextButton.icon(
+                            icon: const Icon(Icons.restore),
+                            onPressed: () => session.update(() {
+                                  if (k == null) {
+                                    resetMeasures(work);
+                                    work.appearance.remove('rowHeightScale');
+                                  } else {
+                                    work.appearance.remove(
+                                        positionKey(k, template: page.t.id));
+                                    work.appearance.remove(positionKey(k));
+                                  }
+                                }),
+                            label: Text(move
+                                ? 'استعادة الموضع الأصلي'
+                                : 'استعادة المقاسات الأصلية')),
+                        actionsBar(ctx, 'اعتماد التعديلات',
+                            () => Navigator.pop(ctx, true))
+                      ]));
+                })))));
     if (!mounted || ok != true || history.isEmpty) return;
     await change(() {
       if (move) {
         original.data['paperAppearance'] = work.appearance;
       } else {
+        if (work.data['paperAppearance'] != null)
+          original.data['paperAppearance'] = work.appearance;
         for (final key in ['customColumns', 'heights', 'originalWidths']) {
           if (work.data.containsKey(key)) {
             original.data[key] = work.data[key];

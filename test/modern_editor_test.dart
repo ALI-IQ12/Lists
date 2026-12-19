@@ -276,6 +276,55 @@ void main() {
     await button('math');
     expect(find.text('الجدول'), findsOneWidget);
     expect(current().cellValue(0, 2), 'قمر');
+
+    final beforeStyle = jsonEncode(current().data);
+    await button('الأساليب');
+    await button('داكن');
+    await button('بلونين');
+    await button('إلغاء');
+    expect(jsonEncode(current().data), beforeStyle);
+    await button('الأساليب');
+    await button('داكن');
+    await button('هادئ');
+    final preset =
+        find.widgetWithText(TextFormField, 'حفظ نسخة في «تصاميمي» (اختياري)');
+    await t.ensureVisible(preset);
+    await t.pumpAndSettle();
+    await t.enterText(preset, 'نمط تجريبي');
+    await button('اعتماد التعديلات');
+    expect(current().data['layout']['headMode'], 'soft');
+    expect(last!['savedStyles']['نمط تجريبي']['layout']['headMode'], 'soft');
+    await button('القائمة');
+    await button('نسخ التصميم');
+    await button('جميع قوائم الصف ${grades.first}');
+    expect(last!['lists'][1]['layout']['headMode'], 'soft');
+    await button('الترويسة');
+    expect(find.text('عناصر الورقة'), findsOneWidget);
+    expect(find.text('تخصيص الورقة'), findsNothing);
+    await button('اسم المدرسة');
+    final name =
+        find.widgetWithText(TextFormField, 'النص المعروض في القائمة الحالية');
+    await t.enterText(name, 'اسم على الورقة فقط');
+    await button('تطبيق');
+    expect(current().text('school'), isEmpty);
+    expect(elementValue(current().pages('A4', 'portrait').first, 'school'),
+        'اسم على الورقة فقط');
+    final beforeMove = jsonEncode(current().data);
+    await button('تحريك العناصر');
+    await t.drag(key('move-bism'), const Offset(0, 70));
+    await t.pumpAndSettle();
+    await button('إلغاء');
+    expect(jsonEncode(current().data), beforeMove);
+    await button('تعديل المقاسات');
+    await button('استعادة المقاسات الأصلية');
+    await tap(find.byTooltip('تراجع'));
+    await tap(find.byTooltip('إعادة'));
+    await button('اعتماد التعديلات');
+    expect(current().data['heights'], isNull);
+    await button('تراجع');
+    expect(current().data['heights'], isNotEmpty);
+    await button('إعادة');
+    expect(current().data['heights'], isNull);
     expect(t.takeException(), isNull);
   });
 }

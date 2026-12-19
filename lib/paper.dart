@@ -51,8 +51,8 @@ Color? sheetInk(dynamic value) {
 
 PaperDesign? ornament(PaperPage page, PaperDesign? design, String side) {
   final style = page.formatting?['layout'];
-  if (design?.id != page.formatting?['paperStyle'] || style?[side] is! int)
-    return design;
+  if ((design != null && design.id != page.formatting?['paperStyle']) ||
+      style?[side] is! int) return design;
   return PaperDesignCatalog.find(
           'style-${((style[side] as int) + 1).toString().padLeft(2, '0')}') ??
       design;
@@ -208,8 +208,11 @@ class PaperLayout {
         : setting(v, 'logoSize', 16, 9, 30) * mm;
     final col = (size.width - 2 * pad) / 3;
     final line = math.max(18.0, setting(v, 'headerFont', 13, 8, 20) * 1.6);
-    final y = pad + (v['show-header'] == 'off' ? 6 : 26 + logo + 6);
-    metadataTop = y;
+    final y = pad +
+        (!visibleItem(page, 'logo') && !visibleItem(page, 'bism')
+            ? 6
+            : 26 + logo + 6);
+
     elements = {
       'bism': Rect.fromLTWH(pad, pad, size.width - 2 * pad, 24),
       'logo': Rect.fromCenter(
@@ -244,14 +247,28 @@ class PaperLayout {
     for (final h in heights) {
       ys.add(ys.last + h);
     }
-    bodyTop = ys.last;
     footerTop = size.height - pad - 64 - (visibleItem(page, "pageNo") ? 16 : 0);
+    final rows =
+        math.max(1, math.max(page.rowsOnSheet ?? 0, page.end - page.start));
+    // On short landscape sheets large margins, a logo and tall grouped
+    // headings can exhaust the printable height. Fit these as one block.
+    final usable = footerTop - 8 - pad;
+    final headerSpace = usable - math.min(usable * .45, rows * 6.0);
+    final factor = math.min(1.0, headerSpace / math.max(1.0, ys.last - pad));
+    double fitY(double n) => pad + (n - pad) * factor;
+    if (factor < 1) {
+      for (int i = 0; i < ys.length; i++) {
+        ys[i] = fitY(ys[i]);
+      }
+      elements.updateAll((key, r) => Rect.fromCenter(
+          center: Offset(r.center.dx, fitY(r.center.dy)),
+          width: key == 'logo' ? r.width * factor : r.width,
+          height: r.height * factor));
+    }
+    metadataTop = fitY(y);
+    bodyTop = ys.last;
     final rowScale = setting(v, 'rowHeightScale', 100, 40, 100) / 100;
-    rowHeight = math.max(
-        1.0,
-        (footerTop - 8 - bodyTop) *
-            rowScale /
-            math.max(1, page.rowsOnSheet ?? page.end - page.start));
+    rowHeight = (footerTop - 8 - bodyTop) * rowScale / rows;
     final sizes = page.formatting?['heights'] as Map? ?? {};
     final weightsY = [
       for (var r = page.start; r < page.end; r++)
@@ -931,13 +948,14 @@ bool visibleItem(PaperPage p, String k) {
   if (k.startsWith('stat') && paperStyle(p)['stats'] == 'hide') return false;
   if (['teacher', 'principal', 'teacherImage', 'managerImage'].contains(k) &&
       paperStyle(p)['signature'] == 'hide') return false;
+  if (k == 'logo' && p.v['show-logo'] == 'off' && hidden != false) return false;
   if (hidden == false) return true;
   if (k == 'stamp') return true;
   if (k == 'pageNo') return p.showPageNumber;
   if (k == 'section' && !p.hasSection && itemStyle(p, k)['text'] == null)
     return false;
   if (k == 'stat4' && !p.t.general) return false;
-  if (k == 'logo' && p.v['show-logo'] == 'off') return false;
+
   final group = switch (k) {
     'bism' || 'logo' => 'header',
     'teacher' || 'principal' || 'teacherImage' || 'managerImage' => 'sign',

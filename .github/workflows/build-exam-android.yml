@@ -363,14 +363,20 @@ jobs:
           spec=$(awk '/^version:/{print $2}' pubspec.yaml)
           grep -F "versionCode='${spec#*+}' versionName='${spec%+*}'" signed.apk.info
           test "${spec#*+}" -gt 31
+      - name: Configure Android command-line tools for the emulator
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator'
       - name: Boot Android and install the update without uninstalling
         shell: bash
         run: |
           set -euo pipefail
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
+          command -v sdkmanager avdmanager adb
           sudo chown "$USER" /dev/kvm
           image='system-images;android-34;google_apis;x86_64'
-          sdkmanager --install 'emulator' "$image" >/dev/null
-          echo no | avdmanager create avd -n qawaemi -k "$image" --force
+          sdkmanager --install "$image" >/dev/null
+          echo no | avdmanager create avd --device pixel_6 -n qawaemi -k "$image" --force
           "$ANDROID_HOME/emulator/emulator" -avd qawaemi -no-window -no-snapshot -no-audio -no-boot-anim -gpu swiftshader_indirect > emulator.log 2>&1 &
           trap 'adb emu kill || true' EXIT
           timeout 240 adb wait-for-device || { tail -60 emulator.log; exit 1; }
@@ -383,6 +389,9 @@ jobs:
             adb shell dumpsys activity activities | grep -E '(mResumedActivity|topResumedActivity).*com.school.qawaemi'
           }
           adb shell input keyevent 82
+          adb shell wm size 1080x2200
+          adb shell wm density 420
+          adb shell settings put system screen_off_timeout 600000
           adb install previous.apk
           launch
           before=$(adb shell dumpsys package "$package" | grep 'firstInstallTime=')
@@ -391,12 +400,25 @@ jobs:
           test "$before" = "$(adb shell dumpsys package "$package" | grep 'firstInstallTime=')"
           launch
           adb shell dumpsys package "$package" | grep -E 'versionCode=|versionName='
+          adb exec-out screencap -p > android-after-upgrade.png
+          # Open the centre editor tab in a clean emulator with no school data.
+          adb shell input tap 540 1980
+          sleep 5
+          adb shell pidof "$package"
+          adb exec-out screencap -p > android-editor.png
+      - name: Save emulator captures for verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qawaemi-upgrade-check
+          path: android-*.png
+          retention-days: 7
 
   release:
     name: Publish APK and EXE together
     needs: [sign, windows, android_upgrade]
     if: >-
       inputs.publish && !inputs.check_signing && needs.sign.result == 'success' &&
+      needs.android_upgrade.result == 'success' && needs.windows.result == 'success' &&
       github.ref == 'refs/heads/main' && github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest

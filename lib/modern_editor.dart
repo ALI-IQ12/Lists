@@ -377,7 +377,7 @@ extension _ModernEditor on _ApprovedStudioState {
               child: InkWell(
                   onTap: () {
                     if (i == 0) {
-                      updateView(() => designTab = 0);
+                      switchTab(3);
                     } else if (enabled) {
                       if (i == 1) {
                         sheetStyles(l);
@@ -390,77 +390,49 @@ extension _ModernEditor on _ApprovedStudioState {
                       alignment: Alignment.center,
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       decoration: BoxDecoration(
-                          color: i == designTab ? tinted : null,
+                          color: i == 0 ? tinted : null,
                           borderRadius: BorderRadius.circular(8)),
                       child: label(title,
-                          size: 12,
-                          color: i == designTab ? focusInk : foreground))))
+                          size: 12, color: i == 0 ? focusInk : foreground))))
       ]),
       _gap,
       Expanded(
-          child: designTab == 0
-              ? GridView.builder(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 2,
-                      crossAxisSpacing: 8,
-                      mainAxisSpacing: 8,
-                      childAspectRatio: .64),
-                  itemCount: designs.length,
-                  itemBuilder: (_, i) {
-                    final d = designs[i], key = (sample, d.id);
-                    return InkWell(
-                        onTap: enabled
-                            ? () => change(() => setPaperDesign(l, d.id))
-                            : null,
-                        child: Container(
-                            decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                    color:
-                                        d.id == l.style ? focusInk : homeLine,
-                                    width: d.id == l.style ? 2 : 1)),
-                            padding: const EdgeInsets.all(5),
-                            child: Column(children: [
-                              Expanded(
-                                  child: AspectRatio(
-                                      aspectRatio: physicalPaperSize(sample.v)
-                                          .aspectRatio,
-                                      child: _DesignThumbnail(
-                                          key: ValueKey(key),
-                                          id: key,
-                                          cache: _designCache,
-                                          painter: () => PaperPreviewPainter(
-                                              designPage(l, d.id), widget.logo,
-                                              stamp: widget.stamp,
-                                              images: widget.images)))),
-                              label(d.name, size: 10, lines: 1)
-                            ])));
-                  })
-              : ListView(children: [
-                  if (designTab == 1) ...[
-                    cmd('الخطوط والألوان', Icons.text_fields,
-                        enabled ? () => sheetStyles(l) : null),
-                    _gap,
-                    cmd('الحدود والجدول', Icons.grid_on,
-                        enabled ? () => sheetStyles(l) : null),
-                    _gap,
-                    cmd('نسخ التصميم', Icons.copy,
-                        enabled ? () => copyStyle(l) : null),
-                    _gap,
-                    cmd('تصاميمي', Icons.bookmark_border,
-                        enabled ? () => myStyles(l) : null)
-                  ] else ...[
-                    cmd('أعلى الورقة وأسفلها', Icons.vertical_align_top,
-                        enabled ? () => elementMenu(l) : null),
-                    _gap,
-                    cmd('بيانات الامتحان', Icons.folder_open, openExamFile),
-                    _gap,
-                    cmd('عناصر الورقة', Icons.open_with,
-                        enabled ? () => elementMenu(l) : null),
-                    _gap,
-                    cmd('الشعار والختم', Icons.business_outlined, identity)
-                  ]
-                ]))
+          child: GridView.builder(
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  crossAxisSpacing: 8,
+                  mainAxisSpacing: 8,
+                  childAspectRatio: .64),
+              itemCount: designs.length,
+              itemBuilder: (_, i) {
+                final d = designs[i], key = (sample, d.id);
+                return InkWell(
+                    onTap: enabled
+                        ? () => change(() => setPaperDesign(l, d.id))
+                        : null,
+                    child: Container(
+                        decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(
+                                color: d.id == l.style ? focusInk : homeLine,
+                                width: d.id == l.style ? 2 : 1)),
+                        padding: const EdgeInsets.all(5),
+                        child: Column(children: [
+                          Expanded(
+                              child: AspectRatio(
+                                  aspectRatio:
+                                      physicalPaperSize(sample.v).aspectRatio,
+                                  child: _DesignThumbnail(
+                                      key: ValueKey(key),
+                                      id: key,
+                                      cache: _designCache,
+                                      painter: () => PaperPreviewPainter(
+                                          designPage(l, d.id), widget.logo,
+                                          stamp: widget.stamp,
+                                          images: widget.images)))),
+                          label(d.name, size: 10, lines: 1)
+                        ])));
+              }))
     ]);
   }
 

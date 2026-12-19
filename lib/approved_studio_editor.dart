@@ -31,10 +31,15 @@ class _EditorCard extends StatelessWidget {
 
 extension _OpenListEditor on _ApprovedStudioState {
   Future<void> openListEditor(StudioList list, {int initial = 0}) async {
+    if (widget.compactNavigation && initial == 3) {
+      await sheetStyles(list);
+      return;
+    }
     final edited = await Navigator.of(context)
         .push<Map<String, dynamic>>(MaterialPageRoute(
             builder: (_) => _ListEditorScreen(
                   source: list,
+                  separateStyles: widget.compactNavigation,
                   initial: initial,
                   size: size,
                   orientation: orientation,
@@ -64,6 +69,7 @@ extension _OpenListEditor on _ApprovedStudioState {
 class _ListEditorScreen extends StatefulWidget {
   const _ListEditorScreen(
       {required this.source,
+      required this.separateStyles,
       this.initial = 0,
       required this.size,
       required this.orientation,
@@ -72,6 +78,7 @@ class _ListEditorScreen extends StatefulWidget {
       this.stamp,
       this.images = const {}});
   final StudioList source;
+  final bool separateStyles;
   final int initial;
   final String size, orientation;
   final PaperMargins margins;
@@ -606,7 +613,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
             data: _approvedTheme,
             child: DefaultTabController(
                 initialIndex: widget.initial,
-                length: 4,
+                length: widget.separateStyles ? 3 : 4,
                 child: Scaffold(
                   appBar: AppBar(
                     title: const Text('تحرير القائمة'),
@@ -632,7 +639,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
                                   foregroundColor: _ink),
                               child: const Text('حفظ التعديلات'))),
                     ],
-                    bottom: const TabBar(
+                    bottom: TabBar(
                         labelColor: Colors.white,
                         unselectedLabelColor: Color(0xffc6d5d4),
                         indicatorColor: _accent,
@@ -640,7 +647,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
                           Tab(text: 'الجدول'),
                           Tab(text: 'الأعمدة'),
                           Tab(text: 'البيانات'),
-                          Tab(text: 'المظهر')
+                          if (!widget.separateStyles) const Tab(text: 'المظهر')
                         ]),
                   ),
                   body: SafeArea(
@@ -657,7 +664,7 @@ class _ListEditorScreenState extends State<_ListEditorScreen> {
                                     update(() => list.replaceColumns(columns))),
                           ]),
                           details(),
-                          appearance()
+                          if (!widget.separateStyles) appearance()
                         ]),
                       ))),
                 ))),
