@@ -535,10 +535,13 @@ impl App {
                             91,
                             44,
                             &format!("{}_{}", person.id, col),
-                            &self.val(l, person, col, r),
+                            &self.val(l, person, col, start + r),
                             "",
                             "text",
-                        )
+                        );
+                        if let Some(Value::Array(field)) = table.ops.last_mut() {
+                            field.push(json!(format!("{}، العمود {}", person.name, col + 1)));
+                        }
                     }
                 }
                 let h = table.h;

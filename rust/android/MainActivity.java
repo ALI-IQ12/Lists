@@ -185,7 +185,7 @@ public final class MainActivity extends Activity {
        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
        input.setOnEditorActionListener((v,action,ev)->{send("query");return true;});
       }
-      input.setText(op.optString(6));input.setHint(op.optString(7));input.setContentDescription(k);
+      input.setText(op.optString(6));input.setHint(op.optString(7));input.setContentDescription(op.optString(11, k));
       if(type.equals("color")){
        input.setFocusable(false);input.setTextDirection(View.TEXT_DIRECTION_LTR);input.setGravity(Gravity.CENTER);
        tint(input,op.optString(6));input.setOnClickListener(v->chooseColor(input));
@@ -198,8 +198,9 @@ public final class MainActivity extends Activity {
       TextView btn=label("",13,800,r.col(op.optString(8)));btn.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);btn.setPadding(px(35),0,px(12),0);
       for(int j=0;j<options.length();j++){JSONArray option=options.optJSONArray(j);
        if(option.optString(0).equals(selected)){btn.setText(option.optString(1));if(!k.isEmpty())choices.put(k,selected);}}
-      btn.setOnClickListener(v->showMenu(this,btn,op));addView(btn,pos(x,y,w,h));
-      addView(icon("ChevronDown",hot),pos(x+12,y+(h-16)/2,16,16));break;
+      ImageView arrow=icon("ChevronDown",hot);
+      btn.setOnClickListener(v->showMenu(this,btn,arrow,op));addView(btn,pos(x,y,w,h));
+      addView(arrow,pos(x+12,y+(h-16)/2,16,16));break;
      }
      case "v":addView(new Document(op),pos(x,y,w,h));break;
      case "grid":{
@@ -238,19 +239,24 @@ public final class MainActivity extends Activity {
  private String digits(String text){
   StringBuilder s=new StringBuilder();for(int i=0;i<text.length();i++){int n=Character.digit(text.charAt(i),10);s.append(n<0?text.charAt(i):(char)('0'+n));}return s.toString();
  }
- private void showMenu(Pane owner,TextView anchor,JSONArray spec){
+ private void showMenu(Pane owner,TextView anchor,ImageView arrow,JSONArray spec){
   String key=spec.optString(5),current=owner.choices.containsKey(key)?owner.choices.get(key):spec.optString(6);
   JSONArray options=spec.optJSONArray(7);int hot=r.col(spec.optString(9)),color=r.col(spec.optString(8));
   ScrollView list=new ScrollView(this);LinearLayout items=new LinearLayout(this);items.setOrientation(LinearLayout.VERTICAL);list.addView(items,-1,-2);
-  int w=Math.max(px(210),anchor.getWidth());int h=Math.min(Math.min(px(376),root.getHeight()/2),px(options.length()*49+12));
+  int w=Math.max(px(208),anchor.getWidth());int h=Math.min(Math.min(px(376),Math.round(root.getHeight()*.47f)),px(options.length()*49+11));
   popup=new PopupWindow(list,w,h,true);popup.setOutsideTouchable(true);popup.setElevation(px(10));
+  GradientDrawable border=shape(paper(),14);border.setStroke(Math.max(1,px(1)),hot);
+  anchor.setBackground(border);arrow.setRotation(180);
+  popup.setOnDismissListener(()->{anchor.setBackground(null);arrow.setRotation(0);});
   popup.setBackgroundDrawable(shape(paper(),17));list.setPadding(px(6),px(6),px(6),px(6));list.setVerticalScrollBarEnabled(true);
   int selected=0;
   int[] inks={0xffa54919,0xff077660,0xff395baf,0xff7348a8,0xffae365d,0xff057688};
   int[] fills={0xffffecd9,0xffe0f5ee,0xffe4ebff,0xfff2eaff,0xfffce5f0,0xffdff6f7};
   for(int i=0;i<options.length();i++){
    JSONArray opt=options.optJSONArray(i);String val=opt.optString(0),title=opt.optString(1);boolean is=val.equals(current);
-   FrameLayout item=new FrameLayout(this);items.addView(item,-1,px(49));
+   FrameLayout item=new FrameLayout(this);
+   LinearLayout.LayoutParams row=new LinearLayout.LayoutParams(-1,px(46));row.bottomMargin=px(3);items.addView(item,row);
+   item.setSelected(is);
    if(is){item.setBackground(shape(r.col(spec.optString(11)),11));selected=i;item.addView(icon("CircleCheck",hot),pos(7,16,17,17));}
    TextView label=label(title,13,800,is?hot:color);label.setGravity(Gravity.RIGHT|Gravity.CENTER_VERTICAL);
    label.setPadding(px(27),0,px(46),0);item.addView(label,-1,-1);
@@ -258,7 +264,7 @@ public final class MainActivity extends Activity {
    FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(px(32),px(32),Gravity.RIGHT|Gravity.CENTER_VERTICAL);lp.rightMargin=px(7);item.addView(ic,lp);
    item.setOnClickListener(v->{popup.dismiss();if(key.isEmpty())send(val);else{owner.choices.put(key,val);anchor.setText(title);}});
   }
-  int[] at=new int[2];anchor.getLocationInWindow(at);int ax=at[0]+anchor.getWidth()-w;
+  int[] at=new int[2];anchor.getLocationInWindow(at);int ax=at[0]+anchor.getWidth()/2<root.getWidth()/2?at[0]:at[0]+anchor.getWidth()-w;
   int ay=at[1]+anchor.getHeight()+px(7);
   if(ay+h>root.getHeight()&&at[1]>h)ay=at[1]-h-px(7);
   popup.showAtLocation(root,Gravity.TOP|Gravity.LEFT,Math.max(px(9),Math.min(root.getWidth()-w-px(9),ax)),ay);
