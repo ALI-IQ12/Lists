@@ -32,6 +32,7 @@ public final class MainActivity extends Activity {
  private String form="",view="",requestKind="";
  private boolean dark;
  private byte[] pending;
+ private boolean shareImage;
  private AtomicFile state;
  private Pane body,dialog;
  private Toast notification;
@@ -80,6 +81,7 @@ public final class MainActivity extends Activity {
     fields=current.values();if(fields==null)return;
     cmd=cmd.substring(1);
    }
+   if(cmd.startsWith("page:")&&form.equals("grid")){fields=dialog.values();if(fields==null)return;cmd="grid"+cmd.substring(4);}
    if(cmd.equals("query"))fields=(dialog!=null?dialog:body).values();
    JSONObject in=new JSONObject().put("a",cmd).put("f",fields).put("data",data);
    JSONObject result=new JSONObject(new String(dispatch(in.toString().getBytes(StandardCharsets.UTF_8)),StandardCharsets.UTF_8));
@@ -113,10 +115,15 @@ public final class MainActivity extends Activity {
   scroll.addView(body,new FrameLayout.LayoutParams(px(390),px(body.height)));
   root.addView(scroll,-1,-1);scroll.post(()->scroll.scrollTo(0,scrollY));
   Pane nav=new Pane(out.optJSONObject("dock"));
+  nav.setOutlineProvider(new ViewOutlineProvider(){
+   @Override public void getOutline(View v,Outline o){o.setRoundRect(px(12),px(6),px(378),px(71),px(25));}
+  });
+  nav.setElevation(px(11));
+  if(Build.VERSION.SDK_INT>=28)nav.setOutlineSpotShadowColor(0xff092f38);
   root.addView(nav,new FrameLayout.LayoutParams(px(390),px(nav.height),Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
   dialog=null;modal=null;
   if(form.isEmpty())return;
-  FrameLayout shade=new FrameLayout(this);shade.setBackgroundColor(0x840c272c);shade.setOnClickListener(v->send("close"));root.addView(shade,-1,-1);
+  FrameLayout shade=new FrameLayout(this);shade.setElevation(px(12));shade.setBackgroundColor(0x840c272c);shade.setOnClickListener(v->send("close"));root.addView(shade,-1,-1);
   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);box.setClickable(true);
   box.setBackground(shape(paper(),22));box.setClipToOutline(true);box.setElevation(px(6));
   FrameLayout top=new FrameLayout(this);top.setBackgroundColor(brand);
@@ -145,7 +152,7 @@ public final class MainActivity extends Activity {
   final Map<String,CheckBox> checks=new LinkedHashMap<>();
   final Map<String,String> choices=new LinkedHashMap<>();
   Pane(JSONObject scene){
-   super(MainActivity.this);this.scene=scene;height=scene.optInt("h");setWillNotDraw(false);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+   super(MainActivity.this);this.scene=scene;height=scene.optInt("h");setMinimumHeight(px(height));setWillNotDraw(false);setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
    JSONArray ops=scene.optJSONArray("ops");
    for(int i=0;i<ops.length();i++){
     JSONArray op=ops.optJSONArray(i);
@@ -280,7 +287,9 @@ public final class MainActivity extends Activity {
   final ScaleGestureDetector pinch;
   private final Runnable hold=()->{if(!moved&&action.startsWith("seat:")){held=true;getParent().requestDisallowInterceptTouchEvent(true);performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);invalidate();}};
   Document(JSONArray op){
-   super(MainActivity.this);frame=op.optJSONObject(5);ops=frame.optJSONArray("ops");
+   super(MainActivity.this);
+   setBackground(shape(Color.WHITE,6));setClipToOutline(true);
+   frame=op.optJSONObject(5);ops=frame.optJSONArray("ops");
    zoom=op.optInt(6)/100f;gesture=op.optString(7);setContentDescription("معاينة الورقة");
    pinch=new ScaleGestureDetector(getContext(),new ScaleGestureDetector.SimpleOnScaleGestureListener(){
     public boolean onScale(ScaleGestureDetector d){
@@ -348,6 +357,7 @@ public final class MainActivity extends Activity {
  }
  private void saveBytes(String name,byte[] bytes){
   pending=bytes;
+  shareImage=form.equals("share")&&name.endsWith(".png");
   String type=name.endsWith(".png")?"image/png":name.endsWith(".docx")?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":name.endsWith(".json")?"application/json":"text/csv";
   Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name);
   startActivityForResult(save,73);
@@ -367,7 +377,13 @@ public final class MainActivity extends Activity {
    if(code==73){
     if(pending==null)throw new IOException();
     try(OutputStream file=getContentResolver().openOutputStream(uri,"wt")){file.write(pending);}
-    pending=null;notifyUser("تم حفظ الملف");return;
+    pending=null;notifyUser("تم حفظ الملف");
+    if(shareImage){
+     shareImage=false;
+     Intent share=new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     startActivity(Intent.createChooser(share,"مشاركة"));
+    }
+    return;
    }
    if(code!=72||requestKind.isEmpty())return;
    ByteArrayOutputStream file=new ByteArrayOutputStream();

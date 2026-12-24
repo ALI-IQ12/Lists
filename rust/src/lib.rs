@@ -59,9 +59,12 @@ struct Face {
     size: usize,
     align: usize,
 }
-#[derive(Clone, Serialize, Deserialize, Default)]
+fn default_bold() -> bool {
+    true
+}
+#[derive(Clone, Serialize, Deserialize)]
 struct Style {
-    #[serde(default)]
+    #[serde(default = "default_bold")]
     bold: bool,
     top: usize,
     bottom: usize,
@@ -75,6 +78,25 @@ struct Style {
     heights: Vec<i32>,
     offsets: Map<String, (i32, i32)>,
     title: String,
+}
+impl Default for Style {
+    fn default() -> Self {
+        Self {
+            bold: default_bold(),
+            top: 0,
+            bottom: 0,
+            tint: 0,
+            rows: 26,
+            margin: 0,
+            font: 13,
+            stats: true,
+            sign: true,
+            widths: vec![],
+            heights: vec![],
+            offsets: Map::new(),
+            title: String::new(),
+        }
+    }
 }
 #[derive(Clone, Serialize, Deserialize, Default)]
 struct List {
@@ -108,9 +130,6 @@ impl List {
                 bottom: top,
                 tint: top,
                 rows: t.count.min(26),
-                font: 13,
-                stats: true,
-                sign: true,
                 ..Default::default()
             },
             ..Default::default()

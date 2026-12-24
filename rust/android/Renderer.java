@@ -75,17 +75,22 @@ final class Renderer {
    paint.setTextScaleX(1);float full=paint.measureText(line);
    if(full>w&&full>0)paint.setTextScaleX(Math.max(.035f,w/full));
    float cx=align==1?x+w-paint.measureText(line)/2:align==2?x+paint.measureText(line)/2:x+w/2;
-   c.drawText(line,cx,cy+size*(paper?.338f:.318f),paint);
+   c.drawText(line,cx,cy+size*(paper?.338f:.375f),paint);
    cy+=lh;
   }paint.setTextScaleX(1);
  }
  void hero(Canvas c,float x,float y,float w,float h){
   c.save();Path path=new Path();path.addRoundRect(new RectF(x,y-30,x+w,y+h),25,25,Path.Direction.CW);c.clipPath(path);
-  paint.setShader(new LinearGradient(90,37,155,204,col("#143940"),col("#215058"),Shader.TileMode.CLAMP));
+  paint.setShader(new LinearGradient(163,15,227,240,col("#143940"),col("#215058"),Shader.TileMode.CLAMP));
   c.drawRect(x,y,x+w,y+h,paint);paint.setShader(null);
   c.rotate(18,105,222);
   paint.setStyle(Paint.Style.STROKE);
-  for(int i=0;i<4;i++){float inset=new float[]{0,7,25,48}[i];paint.setStrokeWidth(new float[]{1,14,21,25}[i]);paint.setColor(new int[]{0x1effffff,0x08ffffff,0x08ffffff,0x06ffffff}[i]);c.drawOval(-60-inset,82-inset,270+inset,362+inset,paint);}
+  for(int i=0;i<4;i++){
+   float inset=new float[]{0,7,24.5f,47.5f}[i];
+   paint.setStrokeWidth(new float[]{1,14,21,25}[i]);
+   paint.setColor(new int[]{0x1effffff,0x15ffffff,0x0effffff,0x06ffffff}[i]);
+   c.drawOval(-60-inset,82-inset,270+inset,362+inset,paint);
+  }
   paint.setStyle(Paint.Style.FILL);c.restore();
  }
  void paint(Canvas c,JSONObject scene){

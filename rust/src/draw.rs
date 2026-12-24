@@ -12,7 +12,6 @@ pub const COLORS: [(&str, &str); 6] = [
 ];
 #[derive(Copy, Clone, Default)]
 pub struct Palette {
-    pub bg: &'static str,
     pub paper: &'static str,
     pub line: &'static str,
     pub text: &'static str,
@@ -25,7 +24,6 @@ impl Palette {
     pub fn from(dark: bool) -> Self {
         if dark {
             Self {
-                bg: "#0e2228",
                 paper: "#192f37",
                 line: "#315057",
                 text: "#f1faf7",
@@ -36,7 +34,6 @@ impl Palette {
             }
         } else {
             Self {
-                bg: "#f1f6f5",
                 paper: WHITE,
                 line: "#dae5e2",
                 text: "#17343a",

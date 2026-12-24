@@ -232,7 +232,7 @@ impl App {
                     doc += "</w:tcPr>";
                     doc += &paragraph(
                         rows.get(r).map(|v| v[c].as_str()).unwrap_or(""),
-                        j == 0,
+                        j == 0 || l.style.bold,
                         if j == 0 { 16 } else { 18 },
                     );
                     doc += "</w:tc>"

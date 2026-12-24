@@ -61,7 +61,7 @@ impl App {
         let t = &self.themes[a.tint];
         let h = key.starts_with('h');
         Face {
-            bold: !h && a.bold,
+            bold: h || a.bold,
             ink: if h { t.hink.clone() } else { t.ink.clone() },
             background: if h { t.head.clone() } else { "#ffffff".into() },
             size: if h { 12 } else { a.font },
@@ -159,7 +159,11 @@ impl App {
                         }
                     }
                     changed = true;
-                    close = true
+                    if arg == "next" || arg == "prev" {
+                        self.u.page = step(self.u.page, self.pages(self.s.current()), arg)
+                    } else {
+                        close = true
+                    }
                 }
                 "back" => {
                     if !self.u.modal.is_empty() {
