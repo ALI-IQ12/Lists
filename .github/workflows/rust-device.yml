@@ -1,0 +1,63 @@
+name: Native Rust device checks
+on:
+  push:
+    branches: [rust/native-android]
+    paths: ['rust/**', '.github/workflows/rust-device.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator'
+      - name: Build native code and start a clean test device
+        working-directory: rust
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chown "$USER" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME" "$RUNNER_TEMP/checks"
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install "$image" "platforms;android-35" "build-tools;35.0.0" >/dev/null
+          echo no | avdmanager create avd -n qa --package "$image" --path "$ANDROID_AVD_HOME/qa.avd" --force
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/qa.avd" > "$ANDROID_AVD_HOME/qa.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -camera-back none -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb logcat -d -b crash || true; tail -15 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          rustup target add x86_64-linux-android
+          cargo test --locked
+          if ! test -x "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"; then
+            export ANDROID_NDK_HOME="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          fi
+          bash tools/build.sh emu
+          keytool -genkeypair -keystore "$RUNNER_TEMP/debug.jks" -alias qa -storepass android -keypass android -dname CN=Test -keyalg RSA -validity 7
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$RUNNER_TEMP/debug.jks" --ks-pass pass:android --out "$RUNNER_TEMP/test.apk" target/apk/aligned.apk
+          for i in {1..100}; do
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put system screen_off_timeout 600000
+          adb install "$RUNNER_TEMP/test.apk"
+          bash tools/smoke.sh "$RUNNER_TEMP/checks"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-native-checks
+          path: ${{ runner.temp }}/checks/*.png
+          retention-days: 7

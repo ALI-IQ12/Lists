@@ -1,0 +1,23 @@
+[package]
+name = "qawaemi"
+version = "19.0.0"
+edition = "2021"
+rust-version = "1.85"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+zip = { version = "0.6.6", default-features = false, features = ["deflate"] }
+roxmltree = "0.20"
+jni-sys = "=0.3.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+strip = "symbols"
+codegen-units = 1
