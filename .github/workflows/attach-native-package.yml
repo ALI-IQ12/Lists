@@ -1,0 +1,33 @@
+name: Attach signed Rust candidate
+on:
+  push:
+    branches: [rust/package-19.0.0-rc.1]
+    paths: ['Qawaemi-Rust-v19.0.0-rc.1.apk', '.github/workflows/attach-native-package.yml']
+permissions:
+  contents: write
+jobs:
+  attach:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            Qawaemi-Rust-v19.0.0-rc.1.apk
+          sparse-checkout-cone-mode: false
+      - name: Check digest and Android signature
+        run: |
+          set -euo pipefail
+          file=Qawaemi-Rust-v19.0.0-rc.1.apk
+          echo "e2ccec04089cdb816878467bb57ba72e7e6e47997cbe4bbe79f926f2fda6dab9  $file" | sha256sum -c -
+          tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          "$tools/apksigner" verify --print-certs "$file" | grep -F 'certificate SHA-256 digest: a1a1d21b537adf8b724acdb068e06bee64e1a20cf9b6887304c0140cf109c535'
+      - name: Attach to the matching draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/496724098" | jq -e '.draft and .prerelease and (.tag_name=="v19.0.0-rc.1") and (.target_commitish=="7cddcc55d6081c8b2fa53b87638ea9c8a4929616") and (.assets | length == 0)'
+          gh release upload v19.0.0-rc.1 Qawaemi-Rust-v19.0.0-rc.1.apk -R "$GITHUB_REPOSITORY"
