@@ -1,4 +1,4 @@
-name: Sign and verify Qawaemi 19.0.0 for Android
+name: Sign and verify Qawaemi 19.0.1 for Android
 on: workflow_dispatch
 permissions: {}
 env:
@@ -15,10 +15,10 @@ jobs:
       - name: Validate pinned input without checking out or running project code
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/ALI-IQ12/Lists/4dcd1e0cfff0f7c7dc8c386b852d26a9706da6ef/Qawaemi-v19.0.0.apk.unsigned' -o app-release.apk
-          echo '829a77e4b6220eaf03bb11b500805c5452d09b5bccd155f8a7c197ad2c37b91d  app-release.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/ALI-IQ12/Lists/76dd912bf577c1402ab97ef4dc8f69e6bada2638/Qawaemi-v19.0.1.apk.unsigned' -o app-release.apk
+          echo '800bd09a5b44c43b40098bcd107c9d49d4fbee4cc9eda2a3002793ae81fe8432  app-release.apk' | sha256sum -c -
           dir="$ANDROID_HOME/build-tools/36.0.0"
-          "$dir/aapt" dump badging app-release.apk | grep -F "package: name='com.school.qawaemi' versionCode='41' versionName='19.0.0'"
+          "$dir/aapt" dump badging app-release.apk | grep -F "package: name='com.school.qawaemi' versionCode='42' versionName='19.0.1'"
       - name: Apply the release key
         env:
           QAWAEMI_KEYSTORE_BASE64: ${{ secrets.QAWAEMI_KEYSTORE_BASE64 }}
@@ -64,13 +64,13 @@ jobs:
       - name: Check previous public Android version
         run: |
           set -euo pipefail
-          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v18.1.0/Qawaemi-v18.1.0.apk -o previous.apk
-          echo "36f225663afac5f4f861b6f77b2ea17d3c49756ca0f380915f8b1525f2426321  previous.apk" | sha256sum -c -
+          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v19.0.0/Qawaemi-v19.0.0.apk -o previous.apk
+          echo "e20ca0085e344dc7754642b9bf865084900b82df7976004b69bc2c36e2132ddd  previous.apk" | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs previous.apk | grep -F "certificate SHA-256 digest: $QAWAEMI_CERT_SHA256"
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools emulator'
-      - name: Upgrade from 18.1.0, test keyboard and relaunch
+      - name: Upgrade from 19.0.0, verify pupil order, gestures and dates
         run: |
           set -euo pipefail
           sudo chown "$USER" /dev/kvm
@@ -94,7 +94,7 @@ jobs:
           adb shell settings put system screen_off_timeout 600000
           package=com.school.qawaemi
           adb install previous.apk
-          adb shell am start -W -n "$package/com.school.exam_lists.MainActivity"
+          adb shell am start -W -n "$package/org.qawaemi.nativeui.MainActivity"
           sleep 17
           adb shell pidof "$package"
           adb exec-out screencap -p > captures/before.png
@@ -102,7 +102,7 @@ jobs:
           adb shell am force-stop "$package"
           adb install -r signed.apk
           test "$stamp" = "$(adb shell dumpsys package "$package" | grep firstInstallTime=)"
-          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell settings put secure show_ime_with_hard_keyboard 0
           launch(){
             adb shell am start -W -n "$package/org.qawaemi.nativeui.MainActivity"
             sleep 6
@@ -110,7 +110,6 @@ jobs:
           }
           launch
           adb exec-out screencap -p > captures/upgraded.png
-          adb logcat -d -s QawaemiUpgrade:I | grep -F 'Previous school imported'
           adb shell am force-stop "$package"
           launch
           python3 - <<'PY'
@@ -122,49 +121,94 @@ jobs:
               adb('shell','pidof','com.school.qawaemi')
               with open('captures/'+label+'.png','wb') as f:
                   f.write(adb('exec-out','screencap','-p'))
-          def match(label,scroll=False):
-              for i in range(12 if scroll else 2):
-                  time.sleep(.55)
-                  adb('shell','uiautomator','dump','/sdcard/s.xml')
-                  tree=ET.fromstring(adb('exec-out','cat','/sdcard/s.xml'))
-                  for node in tree.iter('node'):
-                      if label not in [node.get('text'), node.get('content-desc')]: continue
+          def nodes():
+              time.sleep(.75)
+              adb('shell','uiautomator','dump','/sdcard/s.xml')
+              return list(ET.fromstring(adb('exec-out','cat','/sdcard/s.xml')).iter('node'))
+          def match(label,n=0):
+              for _ in range(2):
+                  tree=nodes()
+                  found=[]
+                  for node in tree:
+                      if label not in [node.get('text'),node.get('content-desc')]: continue
                       l,t,r,b=map(int,re.findall(r'-?\d+',node.get('bounds')))
                       l=max(l,0)
                       r=min(r,780)
                       if r-l>45 and t<b:
-                          print(label,l,t,r,b,flush=True)
-                          return (l+r)//2,(t+b)//2
-                  if scroll: adb('shell','input','swipe',110,334,420,334,1050)
-              print([n.get('content-desc') or n.get('text') for n in tree.iter('node')][:50])
+                          found.append(((l+r)//2,(t+b)//2))
+                  if len(found)>n:
+                      print(label,found[n],flush=True)
+                      return found[n]
+              print([v.get('content-desc') or v.get('text') for v in tree][:60])
               capture('unexpected')
               raise RuntimeError(label)
-          def tap(label,scroll=False):
-              adb('shell','input','tap',*match(label,scroll))
+          def tap(label,n=0):
+              adb('shell','input','tap',*match(label,n))
+          def hide():
+              time.sleep(.6)
+              if b'mInputShown=true' in adb('shell','dumpsys','input_method'):
+                  adb('shell','input','keyevent',4)
+          def scroll():
+              adb('shell','input','swipe',405,1370,405,345,520)
+              time.sleep(.85)
           capture('home')
-          tap('تبديل المظهر')
-          capture('amoled')
-          tap('تبديل المظهر')
+          tap('التلاميذ')
+          tap('إدخال أسماء')
+          tap('names')
+          time.sleep(.8)
+          for i,word in enumerate(['Beta','Alpha']):
+              if i: adb('shell','input','keyevent',66)
+              adb('shell','input','text',word)
+          hide()
+          capture('batch')
+          tap('إضافة الأسماء')
+          tap('اعتماد الاستيراد')
+          capture('people')
+          tap('ترتيب الأسماء')
+          tap('أبجديًا · الذكور ثم الإناث')
+          tap('أنثى')
+          tap('ذكر',1)
+          capture('groups')
+          tap('حفظ وترتيب قوائم الصف')
+          time.sleep(.9)
+          scroll()
+          capture('sorted')
+          x,y=match('Beta')
+          u,v=match('Alpha')
+          assert y<v
+          adb('shell','input','swipe',x,y,x,y,950)
+          capture('selected')
+          tap('Alpha')
+          time.sleep(.9)
+          scroll()
+          capture('swapped')
+          x,y=match('Alpha')
+          u,v=match('Beta')
+          assert y<v
+          adb('shell','input','draganddrop',x,y,u,v,950)
+          time.sleep(.9)
+          scroll()
+          capture('dragged')
+          assert match('Beta')[1]<match('Alpha')[1]
           tap('المحرّر')
           capture('editor')
-          tap('الترويسة',True)
-          capture('elements')
-          tap('ابحث في الخيارات')
-          capture('keyboard')
-          adb('shell','input','text','zz')
-          capture('filtered')
-          adb('shell','input','keyevent',67,67)
-          time.sleep(.7)
-          match('الشعار')
-          capture('search')
-          adb('shell','input','keyevent',4)
-          time.sleep(.65)
-          tap('إغلاق')
-          tap('الطباعة والهوامش',True)
-          match('ضبط الهوامش')
-          capture('margins')
-          adb('shell','input','swipe',400,1340,400,250,650)
-          capture('paper')
+          tap('تحرير القائمة')
+          tap('البيانات')
+          time.sleep(.9)
+          scroll()
+          capture('date')
+          fields={n.get('content-desc'): n.get('text') for n in nodes() if n.get('class')=='android.widget.EditText'}
+          print('Date fields:', {k:fields.get(k) for k in ('اليوم','الشهر','السنة')})
+          assert not fields['اليوم'] and not fields['الشهر'] and len(fields['السنة'])==4
+          tap('اليوم')
+          adb('shell','input','text','17')
+          hide()
+          tap('الشهر')
+          adb('shell','input','text','5')
+          hide()
+          capture('entered')
+          fields={n.get('content-desc'): n.get('text') for n in nodes() if n.get('class')=='android.widget.EditText'}
+          assert int(fields['اليوم'])==17 and int(fields['الشهر'])==5
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -185,12 +229,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: qawaemi-android-signed
-      - name: Attach only to the empty 19.0.0 Android draft
+      - name: Attach only to the empty 19.0.1 Android draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/ALI-IQ12/Lists/releases/498434813 | jq -e '.draft and (.prerelease|not) and .tag_name=="v19.0.0" and (.assets|length==0)'
-          mv signed.apk Qawaemi-v19.0.0.apk
-          sha256sum Qawaemi-v19.0.0.apk
-          gh release upload v19.0.0 Qawaemi-v19.0.0.apk -R ALI-IQ12/Lists
+          gh api repos/ALI-IQ12/Lists/releases/498735477 | jq -e '.draft and (.prerelease|not) and .tag_name=="v19.0.1" and (.assets|length==0)'
+          mv signed.apk Qawaemi-v19.0.1.apk
+          sha256sum Qawaemi-v19.0.1.apk
+          gh release upload v19.0.1 Qawaemi-v19.0.1.apk -R ALI-IQ12/Lists
