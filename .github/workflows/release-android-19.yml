@@ -1,0 +1,196 @@
+name: Sign and verify Qawaemi 19.0.0 for Android
+on: workflow_dispatch
+permissions: {}
+env:
+  QAWAEMI_CERT_SHA256: db98641c59b5182a86d2071938259f91f2b7f152297fa56ab90c8f9a39a2acf6
+jobs:
+  sign:
+    if: >-
+      github.repository == 'ALI-IQ12/Lists' && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Validate pinned input without checking out or running project code
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/ALI-IQ12/Lists/4dcd1e0cfff0f7c7dc8c386b852d26a9706da6ef/Qawaemi-v19.0.0.apk.unsigned' -o app-release.apk
+          echo '829a77e4b6220eaf03bb11b500805c5452d09b5bccd155f8a7c197ad2c37b91d  app-release.apk' | sha256sum -c -
+          dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$dir/aapt" dump badging app-release.apk | grep -F "package: name='com.school.qawaemi' versionCode='41' versionName='19.0.0'"
+      - name: Apply the release key
+        env:
+          QAWAEMI_KEYSTORE_BASE64: ${{ secrets.QAWAEMI_KEYSTORE_BASE64 }}
+          QAWAEMI_KEYSTORE_PASSWORD: ${{ secrets.QAWAEMI_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${QAWAEMI_KEYSTORE_BASE64:?Configure the Qawaemi 18 release keystore in Actions secrets}"
+          : "${QAWAEMI_KEYSTORE_PASSWORD:?Configure the release keystore password in Actions secrets}"
+          key="$RUNNER_TEMP/qawaemi.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$QAWAEMI_KEYSTORE_BASE64" | base64 -d > "$key"
+          unset QAWAEMI_KEYSTORE_BASE64
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias qawaemi \
+            --ks-pass env:QAWAEMI_KEYSTORE_PASSWORD --key-pass env:QAWAEMI_KEYSTORE_PASSWORD \
+            --v4-signing-enabled false --out signed.apk app-release.apk
+      - name: Verify signature, identity and alignment
+        run: |
+          set -euo pipefail
+          dir="$ANDROID_HOME/build-tools/36.0.0"
+          "$dir/apksigner" verify --verbose --print-certs signed.apk | tee cert.txt
+          actual=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' cert.txt)
+          test "$actual" = "$QAWAEMI_CERT_SHA256"
+          "$dir/zipalign" -c -P 16 4 signed.apk
+          "$dir/aapt" dump badging signed.apk | grep "^package: name='com.school.qawaemi' "
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: qawaemi-android-signed
+          path: signed.apk
+          if-no-files-found: error
+          retention-days: 2
+
+  verify:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions: {}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qawaemi-android-signed
+      - name: Check previous public Android version
+        run: |
+          set -euo pipefail
+          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v18.1.0/Qawaemi-v18.1.0.apk -o previous.apk
+          echo "36f225663afac5f4f861b6f77b2ea17d3c49756ca0f380915f8b1525f2426321  previous.apk" | sha256sum -c -
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs previous.apk | grep -F "certificate SHA-256 digest: $QAWAEMI_CERT_SHA256"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools emulator'
+      - name: Upgrade from 18.1.0, test keyboard and relaunch
+        run: |
+          set -euo pipefail
+          sudo chown "$USER" /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME" captures
+          image='system-images;android-34;google_apis;x86_64'
+          sdkmanager --install "$image" >/dev/null
+          echo no | avdmanager create avd -n qa --package "$image" --path "$ANDROID_AVD_HOME/qa.avd" --force
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/qa.avd" > "$ANDROID_AVD_HOME/qa.ini"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -camera-back none -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb logcat -d -b crash || true; tail -8 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
+          for i in {1..100}; do
+            if timeout 5 adb shell getprop sys.boot_completed 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell input keyevent 82
+          adb shell wm size 780x1688
+          adb shell wm density 320
+          adb shell settings put system screen_off_timeout 600000
+          package=com.school.qawaemi
+          adb install previous.apk
+          adb shell am start -W -n "$package/com.school.exam_lists.MainActivity"
+          sleep 17
+          adb shell pidof "$package"
+          adb exec-out screencap -p > captures/before.png
+          stamp=$(adb shell dumpsys package "$package" | grep firstInstallTime=)
+          adb shell am force-stop "$package"
+          adb install -r signed.apk
+          test "$stamp" = "$(adb shell dumpsys package "$package" | grep firstInstallTime=)"
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          launch(){
+            adb shell am start -W -n "$package/org.qawaemi.nativeui.MainActivity"
+            sleep 6
+            adb shell pidof "$package"
+          }
+          launch
+          adb exec-out screencap -p > captures/upgraded.png
+          adb logcat -d -s QawaemiUpgrade:I | grep -F 'Previous school imported'
+          adb shell am force-stop "$package"
+          launch
+          python3 - <<'PY'
+          import re, time, subprocess, xml.etree.ElementTree as ET
+          def adb(*args):
+              return subprocess.check_output(['adb', *map(str,args)],timeout=25)
+          def capture(label):
+              time.sleep(.8)
+              adb('shell','pidof','com.school.qawaemi')
+              with open('captures/'+label+'.png','wb') as f:
+                  f.write(adb('exec-out','screencap','-p'))
+          def match(label,scroll=False):
+              for i in range(12 if scroll else 2):
+                  time.sleep(.55)
+                  adb('shell','uiautomator','dump','/sdcard/s.xml')
+                  tree=ET.fromstring(adb('exec-out','cat','/sdcard/s.xml'))
+                  for node in tree.iter('node'):
+                      if label not in [node.get('text'), node.get('content-desc')]: continue
+                      l,t,r,b=map(int,re.findall(r'-?\d+',node.get('bounds')))
+                      l=max(l,0)
+                      r=min(r,780)
+                      if r-l>45 and t<b:
+                          print(label,l,t,r,b,flush=True)
+                          return (l+r)//2,(t+b)//2
+                  if scroll: adb('shell','input','swipe',110,334,420,334,1050)
+              print([n.get('content-desc') or n.get('text') for n in tree.iter('node')][:50])
+              capture('unexpected')
+              raise RuntimeError(label)
+          def tap(label,scroll=False):
+              adb('shell','input','tap',*match(label,scroll))
+          capture('home')
+          tap('تبديل المظهر')
+          capture('amoled')
+          tap('تبديل المظهر')
+          tap('المحرّر')
+          capture('editor')
+          tap('الترويسة',True)
+          capture('elements')
+          tap('ابحث في الخيارات')
+          capture('keyboard')
+          adb('shell','input','text','zz')
+          capture('filtered')
+          adb('shell','input','keyevent',67,67)
+          time.sleep(.7)
+          match('الشعار')
+          capture('search')
+          adb('shell','input','keyevent',4)
+          time.sleep(.65)
+          tap('إغلاق')
+          tap('الطباعة والهوامش',True)
+          match('ضبط الهوامش')
+          capture('margins')
+          adb('shell','input','swipe',400,1340,400,250,650)
+          capture('paper')
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: upgrade-android-19
+          path: captures/*.png
+          retention-days: 2
+  attach:
+    needs: verify
+    if: >-
+      github.repository == 'ALI-IQ12/Lists' && github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: qawaemi-android-signed
+      - name: Attach only to the empty 19.0.0 Android draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/ALI-IQ12/Lists/releases/498434813 | jq -e '.draft and (.prerelease|not) and .tag_name=="v19.0.0" and (.assets|length==0)'
+          mv signed.apk Qawaemi-v19.0.0.apk
+          sha256sum Qawaemi-v19.0.0.apk
+          gh release upload v19.0.0 Qawaemi-v19.0.0.apk -R ALI-IQ12/Lists
