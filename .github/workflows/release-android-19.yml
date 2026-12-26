@@ -80,6 +80,8 @@ jobs:
           sdkmanager --install "$image" >/dev/null
           echo no | avdmanager create avd -n qa --package "$image" --path "$ANDROID_AVD_HOME/qa.avd" --force
           printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-34\n' "$ANDROID_AVD_HOME/qa.avd" > "$ANDROID_AVD_HOME/qa.ini"
+          sed -i '/^hw.keyboard[ =]/d' "$ANDROID_AVD_HOME/qa.avd/config.ini"
+          echo 'hw.keyboard = yes' >> "$ANDROID_AVD_HOME/qa.avd/config.ini"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" -avd qa -no-window -no-snapshot -no-audio -no-boot-anim -camera-back none -gpu swiftshader > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb logcat -d -b crash || true; tail -8 "$RUNNER_TEMP/emulator.log"; adb emu kill || true' EXIT
@@ -144,10 +146,6 @@ jobs:
               raise RuntimeError(label)
           def tap(label,n=0):
               adb('shell','input','tap',*match(label,n))
-          def hide():
-              time.sleep(.6)
-              if b'mInputShown=true' in adb('shell','dumpsys','input_method'):
-                  adb('shell','input','keyevent',4)
           def scroll():
               adb('shell','input','swipe',405,1370,405,345,520)
               time.sleep(.85)
@@ -159,7 +157,7 @@ jobs:
           for i,word in enumerate(['Beta','Alpha']):
               if i: adb('shell','input','keyevent',66)
               adb('shell','input','text',word)
-          hide()
+          time.sleep(.6)
           capture('batch')
           tap('إضافة الأسماء')
           tap('اعتماد الاستيراد')
@@ -202,10 +200,10 @@ jobs:
           assert not fields['اليوم'] and not fields['الشهر'] and len(fields['السنة'])==4
           tap('اليوم')
           adb('shell','input','text','17')
-          hide()
+          time.sleep(.6)
           tap('الشهر')
           adb('shell','input','text','5')
-          hide()
+          time.sleep(.6)
           capture('entered')
           fields={n.get('content-desc'): n.get('text') for n in nodes() if n.get('class')=='android.widget.EditText'}
           assert int(fields['اليوم'])==17 and int(fields['الشهر'])==5
