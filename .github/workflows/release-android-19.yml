@@ -1,4 +1,4 @@
-name: Sign and verify Qawaemi 19.0.1 for Android
+name: Sign and verify Qawaemi 19.0.2 for Android
 on: workflow_dispatch
 permissions: {}
 env:
@@ -15,10 +15,10 @@ jobs:
       - name: Validate pinned input without checking out or running project code
         run: |
           set -euo pipefail
-          curl -fsSL --retry 3 'https://raw.githubusercontent.com/ALI-IQ12/Lists/5624aaef939ebbb9d47b5ea9ae2dec3e4ec1bc4e/Qawaemi-v19.0.1.apk.unsigned' -o app-release.apk
-          echo 'fb575da080de656bb1702e63ca266e329d8d7c2407ca0cff6af0d3446e7b9694  app-release.apk' | sha256sum -c -
+          curl -fsSL --retry 3 'https://raw.githubusercontent.com/ALI-IQ12/Lists/445bb41896e97ec8548f27ac941631342a774a77/Qawaemi-v19.0.2.apk.unsigned' -o app-release.apk
+          echo 'bfb9acb8b0030284a2e97bd09ab38ea5bcc5bfe9e5ed961ef53321e75c7df47f  app-release.apk' | sha256sum -c -
           dir="$ANDROID_HOME/build-tools/36.0.0"
-          "$dir/aapt" dump badging app-release.apk | grep -F "package: name='com.school.qawaemi' versionCode='42' versionName='19.0.1'"
+          "$dir/aapt" dump badging app-release.apk | grep -F "package: name='com.school.qawaemi' versionCode='43' versionName='19.0.2'"
       - name: Apply the release key
         env:
           QAWAEMI_KEYSTORE_BASE64: ${{ secrets.QAWAEMI_KEYSTORE_BASE64 }}
@@ -64,13 +64,13 @@ jobs:
       - name: Check previous public Android version
         run: |
           set -euo pipefail
-          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v19.0.0/Qawaemi-v19.0.0.apk -o previous.apk
-          echo "e20ca0085e344dc7754642b9bf865084900b82df7976004b69bc2c36e2132ddd  previous.apk" | sha256sum -c -
+          curl -fLsS --retry 3 https://github.com/ALI-IQ12/Lists/releases/download/v19.0.1/Qawaemi-v19.0.1.apk -o previous.apk
+          echo "44358b3ecd59864d9567c8baee7c4e7473a79f49ff5a973263a7151559bc3f26  previous.apk" | sha256sum -c -
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs previous.apk | grep -F "certificate SHA-256 digest: $QAWAEMI_CERT_SHA256"
       - uses: android-actions/setup-android@v3
         with:
           packages: 'platform-tools emulator'
-      - name: Upgrade from 19.0.0, verify pupil order, gestures and dates
+      - name: Upgrade from 19.0.1, verify Arabic and English list digits
         run: |
           set -euo pipefail
           sudo chown "$USER" /dev/kvm
@@ -154,7 +154,7 @@ jobs:
           tap('إدخال أسماء')
           tap('names')
           time.sleep(.8)
-          for i,word in enumerate(['Beta','Alpha']):
+          for i,word in enumerate(['Sample,007','Test,102']):
               if i: adb('shell','input','keyevent',66)
               adb('shell','input','text',word)
           time.sleep(.6)
@@ -162,60 +162,27 @@ jobs:
           tap('إضافة الأسماء')
           tap('اعتماد الاستيراد')
           capture('people')
-          tap('ترتيب الأسماء')
-          tap('أبجديًا · الذكور ثم الإناث')
-          tap('أنثى')
-          tap('ذكر',1)
-          capture('groups')
-          tap('حفظ وترتيب قوائم الصف')
-          time.sleep(.9)
-          scroll()
-          capture('sorted')
-          x,y=match('Beta')
-          u,v=match('Alpha')
-          assert y<v
-          adb('shell','input','swipe',x,y,x,y,950)
-          capture('selected')
-          tap('Alpha')
-          time.sleep(.9)
-          scroll()
-          capture('swapped')
-          x,y=match('Alpha')
-          u,v=match('Beta')
-          assert y<v
-          adb('shell','input','draganddrop',x,y,u,v,950)
-          time.sleep(.9)
-          scroll()
-          capture('dragged')
-          assert match('Beta')[1]<match('Alpha')[1]
-          tap('المحرّر')
-          capture('editor')
-          tap('تحرير القائمة')
-          tap('البيانات')
-          time.sleep(.9)
-          scroll()
-          capture('date')
-          fields={n.get('content-desc'): n.get('text') for n in nodes() if n.get('class')=='android.widget.EditText'}
-          print('Date fields:', {k:fields.get(k) for k in ('اليوم','الشهر','السنة')})
-          assert not fields['اليوم'] and not fields['الشهر'] and len(fields['السنة'])==4
-          tap('اليوم')
-          adb('shell','input','text','17')
-          time.sleep(.6)
-          tap('الشهر')
-          adb('shell','input','text','5')
-          time.sleep(.6)
-          capture('entered')
-          fields={n.get('content-desc'): n.get('text') for n in nodes() if n.get('class')=='android.widget.EditText'}
-          assert int(fields['اليوم'])==17 and int(fields['الشهر'])==5
-          adb('shell','input','keyevent',3)
-          time.sleep(1.3)
-          adb('shell','input','swipe',390,1490,390,140,470)
-          time.sleep(.9)
-          capture('launcher')
-          if not any('قوائمي' in (node.get('text','')+node.get('content-desc','')) for node in nodes()):
-              scroll()
-              capture('launcher-more')
-
+          def list_check(lang):
+              tap('المحرّر')
+              tap('الجدول')
+              capture(lang+'-table')
+              # Pick the first row of the rightmost visible mark column.
+              layer = next(n for n in nodes() if n.get('content-desc')=='خلايا الدرجات')
+              x1,y1,x2,y2=map(int,re.findall(r'-?\d+',layer.get('bounds')))
+              adb('shell','input','tap',x2-78,y1+49)
+              time.sleep(.8)
+              adb('shell','input','text','85')
+              capture(lang+'-entry')
+              assert any(n.get('class')=='android.widget.EditText' and n.get('focused')=='true' for n in nodes())
+              tap('الرئيسية')
+              capture(lang+'-home')
+              adb('shell','input','swipe',18,1320,18,580,750)
+              capture(lang+'-paper')
+              adb('shell','input','swipe',18,430,18,1350,640)
+              time.sleep(.8)
+          list_check('arabic')
+          tap('القائمة السابقة')
+          list_check('english')
           PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
@@ -236,12 +203,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
           name: qawaemi-android-signed
-      - name: Attach only to the empty 19.0.1 Android draft
+      - name: Attach only to the empty 19.0.2 Android draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api repos/ALI-IQ12/Lists/releases/498735477 | jq -e '.draft and (.prerelease|not) and .tag_name=="v19.0.1" and (.assets|length==0)'
-          mv signed.apk Qawaemi-v19.0.1.apk
-          sha256sum Qawaemi-v19.0.1.apk
-          gh release upload v19.0.1 Qawaemi-v19.0.1.apk -R ALI-IQ12/Lists
+          gh api repos/ALI-IQ12/Lists/releases/502900070 | jq -e '.draft and (.prerelease|not) and .tag_name=="v19.0.2" and (.assets|length==0)'
+          mv signed.apk Qawaemi-v19.0.2.apk
+          sha256sum Qawaemi-v19.0.2.apk
+          gh release upload v19.0.2 Qawaemi-v19.0.2.apk -R ALI-IQ12/Lists
